@@ -1,0 +1,130 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 0 0% 100%;
+    --foreground: 224 24% 12%;
+
+    --card: 0 0% 100%;
+    --card-foreground: 224 24% 12%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 224 24% 12%;
+
+    --primary: 142 72% 33%;
+    --primary-foreground: 0 0% 100%;
+
+    --secondary: 150 20% 96%;
+    --secondary-foreground: 224 24% 16%;
+
+    --muted: 220 14% 96%;
+    --muted-foreground: 220 9% 46%;
+
+    --accent: 142 45% 94%;
+    --accent-foreground: 142 72% 22%;
+
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+
+    --success: 142 72% 33%;
+    --success-foreground: 0 0% 100%;
+
+    --warning: 38 92% 50%;
+    --warning-foreground: 30 40% 12%;
+
+    --border: 220 13% 91%;
+    --input: 220 13% 91%;
+    --ring: 142 72% 33%;
+
+    --radius: 0.7rem;
+
+    --sidebar: 0 0% 100%;
+    --sidebar-foreground: 220 12% 32%;
+    --sidebar-border: 220 13% 91%;
+    --sidebar-accent: 142 45% 94%;
+    --sidebar-accent-foreground: 142 72% 22%;
+  }
+
+  .dark {
+    --background: 224 28% 6%;
+    --foreground: 0 0% 98%;
+
+    --card: 224 24% 9%;
+    --card-foreground: 0 0% 98%;
+
+    --popover: 224 24% 9%;
+    --popover-foreground: 0 0% 98%;
+
+    --primary: 142 69% 46%;
+    --primary-foreground: 144 80% 8%;
+
+    --secondary: 222 16% 16%;
+    --secondary-foreground: 0 0% 98%;
+
+    --muted: 222 16% 16%;
+    --muted-foreground: 220 10% 64%;
+
+    --accent: 142 32% 18%;
+    --accent-foreground: 142 68% 74%;
+
+    --destructive: 0 63% 47%;
+    --destructive-foreground: 0 0% 98%;
+
+    --success: 142 69% 46%;
+    --success-foreground: 144 80% 8%;
+
+    --warning: 38 90% 55%;
+    --warning-foreground: 30 40% 10%;
+
+    --border: 222 14% 18%;
+    --input: 222 14% 18%;
+    --ring: 142 69% 46%;
+
+    --sidebar: 224 26% 8%;
+    --sidebar-foreground: 220 12% 72%;
+    --sidebar-border: 222 14% 16%;
+    --sidebar-accent: 142 32% 16%;
+    --sidebar-accent-foreground: 142 68% 74%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-background font-sans text-foreground antialiased;
+    font-feature-settings: 'cv11', 'ss01';
+  }
+
+  ::selection {
+    @apply bg-primary/20;
+  }
+}
+
+@layer utilities {
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--border)) transparent;
+  }
+
+  .scrollbar-thin::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  .scrollbar-thin::-webkit-scrollbar-thumb {
+    @apply rounded-full bg-border;
+  }
+
+  .scrollbar-thin::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}

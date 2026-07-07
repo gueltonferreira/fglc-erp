@@ -1,0 +1,18 @@
+from fastapi import APIRouter, Depends
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.deps import require_permission
+from app.core.database import get_db
+from app.core.permissions import PermissionCode
+from app.schemas.dashboard import DashboardStatsResponse
+from app.services.dashboard_service import DashboardService
+
+router = APIRouter(prefix='/dashboard', tags=['Dashboard'])
+
+
+@router.get('/stats', response_model=DashboardStatsResponse)
+async def get_dashboard_stats(
+    _auth=Depends(require_permission(PermissionCode.DASHBOARD_VIEW)),
+    db: AsyncSession = Depends(get_db),
+) -> DashboardStatsResponse:
+    return await DashboardService.get_stats(db)

@@ -1,0 +1,475 @@
+from datetime import UTC, date, datetime
+from decimal import Decimal, ROUND_HALF_UP
+import calendar
+from uuid import UUID
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from app.core.audit_service import AuditService
+from app.models.real_estate import Client, Contract, Development, Lot, Payment, Reservation
+from app.models.workflow import WorkflowInstance
+from app.modules.contracts.schemas.contract import (
+    ContractCreateRequest,
+    ContractDetailResponse,
+    ContractListItem,
+    ContractUpdate,
+)
+from app.modules.sales.schemas.sale import ContractCreate
+from app.modules.sales.services.finance_helper import SaleFinanceHelper
+from app.modules.workflow.definitions.sale_lot_states import SALE_LOT_TERMINAL_STATES
+from app.modules.workflow.domain.exceptions import WorkflowNotFoundError, WorkflowRuleViolationError
+
+
+class ContractService:
+    MAX_INSTALLMENTS = 6
+    MIN_INSTALLMENTS = 1
+
+    @staticmethod
+    def _add_months(base: date, months: int) -> date:
+        year = base.year + (base.month - 1 + months) // 12
+        month = (base.month - 1 + months) % 12 + 1
+        last_day = calendar.monthrange(year, month)[1]
+        return date(year, month, min(base.day, last_day))
+
+    @staticmethod
+    def _quantize(value: Decimal) -> Decimal:
+        return value.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+
+    @staticmethod
+    def generate_payment_plan(
+        *,
+        total_amount: Decimal,
+        down_payment: Decimal,
+        installment_count: int,
+        contract_date: date,
+        sale_modality: str,
+    ) -> list[dict]:
+        if sale_modality == 'cash':
+            return [
+                {
+                    'installment_number': 1,
+                    'due_date': contract_date,
+                    'amount_due': ContractService._quantize(total_amount),
+                }
+            ]
+
+        plan: list[dict] = []
+        if down_payment > 0:
+            plan.append(
+                {
+                    'installment_number': SaleFinanceHelper.DOWN_PAYMENT_INSTALLMENT,
+                    'due_date': contract_date,
+                    'amount_due': ContractService._quantize(down_payment),
+                }
+            )
+
+        balance = total_amount - down_payment
+        if balance <= 0:
+            return plan
+
+        per_installment = ContractService._quantize(balance / Decimal(installment_count))
+        allocated = Decimal('0')
+        for index in range(1, installment_count + 1):
+            due_date = ContractService._add_months(contract_date, index)
+            if index == installment_count:
+                amount = ContractService._quantize(balance - allocated)
+            else:
+                amount = per_installment
+                allocated += amount
+            plan.append(
+                {
+                    'installment_number': index,
+                    'due_date': due_date,
+                    'amount_due': amount,
+                }
+            )
+        return plan
+
+    @staticmethod
+    async def create_for_workflow(
+        db: AsyncSession,
+        workflow: WorkflowInstance,
+        data: ContractCreate,
+        *,
+        seller_id: UUID | None,
+    ) -> Contract:
+        if workflow.current_state in SALE_LOT_TERMINAL_STATES:
+            raise WorkflowRuleViolationError('Não é possível criar contrato em venda terminal')
+        if not workflow.client_id or not workflow.lot_id:
+            raise WorkflowRuleViolationError('Cliente e lote devem estar associados à venda')
+        existing = await SaleFinanceHelper.get_contract_by_workflow(db, workflow.id)
+        if existing:
+            raise WorkflowRuleViolationError('Já existe contrato para esta venda')
+
+        lot = await db.get(Lot, workflow.lot_id)
+        if not lot or lot.deleted_at is not None:
+            raise WorkflowRuleViolationError('Lote não encontrado')
+
+        total_amount = ContractService._quantize(Decimal(str(lot.price)))
+        down_payment = ContractService._quantize(Decimal(str(data.down_payment)))
+        installment_count = data.installment_count
+
+        if data.sale_modality == 'cash':
+            down_payment = total_amount
+            installment_count = 1
+        else:
+            if down_payment <= 0:
+                raise WorkflowRuleViolationError('Entrada deve ser maior que zero em venda parcelada')
+            if down_payment >= total_amount:
+                raise WorkflowRuleViolationError('Entrada deve ser inferior ao valor total')
+            if not ContractService.MIN_INSTALLMENTS <= installment_count <= ContractService.MAX_INSTALLMENTS:
+                raise WorkflowRuleViolationError('Número de prestações deve ser entre 1 e 6')
+
+        contract_date = data.contract_date or date.today()
+        contract = Contract(
+            contract_number=await SaleFinanceHelper.next_contract_number(db),
+            client_id=workflow.client_id,
+            lot_id=workflow.lot_id,
+            seller_id=seller_id,
+            contract_date=contract_date,
+            total_amount=total_amount,
+            down_payment=down_payment,
+            installment_count=installment_count,
+            sale_modality=data.sale_modality,
+            status='draft',
+            workflow_instance_id=workflow.id,
+            notes=data.notes,
+        )
+        db.add(contract)
+        await db.flush()
+
+        workflow.contract_id = contract.id
+
+        plan = ContractService.generate_payment_plan(
+            total_amount=total_amount,
+            down_payment=down_payment,
+            installment_count=installment_count,
+            contract_date=contract_date,
+            sale_modality=data.sale_modality,
+        )
+        for item in plan:
+            payment = Payment(
+                contract_id=contract.id,
+                payment_number=await SaleFinanceHelper.next_payment_number(db),
+                installment_number=item['installment_number'],
+                due_date=item['due_date'],
+                amount_due=item['amount_due'],
+                status='pending',
+            )
+            db.add(payment)
+
+        await db.flush()
+        await db.refresh(contract, attribute_names=['payments'])
+        await AuditService.log(
+            db,
+            user_id=seller_id,
+            action='contract.create',
+            entity_name='contract',
+            entity_id=contract.id,
+            new_values={
+                'contract_number': contract.contract_number,
+                'workflow_instance_id': str(workflow.id),
+                'total_amount': str(total_amount),
+                'sale_modality': data.sale_modality,
+            },
+        )
+        return contract
+
+    @staticmethod
+    async def sign_contract(db: AsyncSession, contract: Contract) -> None:
+        if contract.status == 'signed':
+            return
+        now = datetime.now(UTC)
+        contract.status = 'signed'
+        contract.signed_at = now
+        await db.flush()
+
+    @staticmethod
+    async def activate_contract(db: AsyncSession, contract: Contract) -> None:
+        if contract.status in {'active', 'paid_off'}:
+            return
+        contract.status = 'active'
+        await db.flush()
+
+    @staticmethod
+    async def mark_paid_off(db: AsyncSession, contract: Contract) -> None:
+        contract.status = 'paid_off'
+        await db.flush()
+
+    @staticmethod
+    async def cancel_contract(db: AsyncSession, contract: Contract) -> None:
+        if contract.status == 'cancelled':
+            return
+        now = datetime.now(UTC)
+        contract.status = 'cancelled'
+        contract.cancelled_at = now
+        for payment in contract.payments:
+            if payment.deleted_at is None and payment.status == 'pending':
+                payment.status = 'cancelled'
+        await db.flush()
+
+    @staticmethod
+    async def get_by_id(db: AsyncSession, contract_id: UUID) -> Contract | None:
+        result = await db.execute(
+            select(Contract)
+            .options(
+                selectinload(Contract.payments),
+                selectinload(Contract.client),
+                selectinload(Contract.lot),
+                selectinload(Contract.seller),
+            )
+            .where(Contract.id == contract_id, Contract.deleted_at.is_(None))
+        )
+        return result.scalar_one_or_none()
+
+    @staticmethod
+    async def list_contracts(
+        db: AsyncSession,
+        *,
+        skip: int = 0,
+        limit: int = 50,
+        status: str | None = None,
+        search: str | None = None,
+    ) -> tuple[list[ContractListItem], int]:
+        query = (
+            select(Contract)
+            .options(
+                selectinload(Contract.payments),
+                selectinload(Contract.client),
+                selectinload(Contract.lot),
+            )
+            .where(Contract.deleted_at.is_(None))
+            .order_by(Contract.created_at.desc())
+        )
+        if status:
+            query = query.where(Contract.status == status)
+        if search:
+            term = f'%{search.strip()}%'
+            query = (
+                query.outerjoin(Client, Client.id == Contract.client_id)
+                .outerjoin(Lot, Lot.id == Contract.lot_id)
+                .where(
+                    Contract.contract_number.ilike(term)
+                    | Client.full_name.ilike(term)
+                    | Lot.lot_number.ilike(term)
+                )
+            )
+
+        count_query = select(func.count()).select_from(query.subquery())
+        total = (await db.execute(count_query)).scalar_one()
+        result = await db.execute(query.offset(skip).limit(limit))
+        contracts = result.scalars().unique().all()
+
+        workflow_ids = [c.workflow_instance_id for c in contracts if c.workflow_instance_id]
+        workflows: dict[UUID, WorkflowInstance] = {}
+        if workflow_ids:
+            wf_result = await db.execute(
+                select(WorkflowInstance).where(WorkflowInstance.id.in_(workflow_ids))
+            )
+            workflows = {w.id: w for w in wf_result.scalars().all()}
+
+        items: list[ContractListItem] = []
+        for contract in contracts:
+            development_name = None
+            if contract.lot:
+                dev = await db.get(Development, contract.lot.development_id)
+                development_name = dev.name if dev else None
+            total_paid = SaleFinanceHelper.total_paid(contract)
+            workflow = (
+                workflows.get(contract.workflow_instance_id)
+                if contract.workflow_instance_id
+                else None
+            )
+            items.append(
+                ContractListItem(
+                    id=contract.id,
+                    contract_number=contract.contract_number,
+                    status=contract.status,
+                    sale_modality=contract.sale_modality,
+                    contract_date=contract.contract_date,
+                    client_id=contract.client_id,
+                    client_name=contract.client.full_name if contract.client else None,
+                    lot_id=contract.lot_id,
+                    lot_number=contract.lot.lot_number if contract.lot else None,
+                    development_name=development_name,
+                    workflow_instance_id=contract.workflow_instance_id,
+                    workflow_reference_number=workflow.reference_number if workflow else None,
+                    total_amount=contract.total_amount,
+                    total_paid=total_paid,
+                    balance=max(contract.total_amount - total_paid, Decimal('0')),
+                    created_at=contract.created_at,
+                    updated_at=contract.updated_at,
+                )
+            )
+        return items, total
+
+    @staticmethod
+    async def get_detail(db: AsyncSession, contract_id: UUID) -> ContractDetailResponse:
+        from app.modules.sales.services.sale_service import SaleService
+
+        contract = await ContractService.get_by_id(db, contract_id)
+        if not contract:
+            raise WorkflowNotFoundError('Contrato não encontrado')
+        workflow = None
+        development_name = None
+        if contract.workflow_instance_id:
+            workflow = await db.get(WorkflowInstance, contract.workflow_instance_id)
+        if contract.lot:
+            dev = await db.get(Development, contract.lot.development_id)
+            development_name = dev.name if dev else None
+        base = SaleService._contract_to_response(contract)
+        return ContractDetailResponse(
+            **base.model_dump(),
+            notes=contract.notes,
+            cancelled_at=contract.cancelled_at,
+            client_name=contract.client.full_name if contract.client else None,
+            lot_number=contract.lot.lot_number if contract.lot else None,
+            development_name=development_name,
+            workflow_reference_number=workflow.reference_number if workflow else None,
+            seller_name=contract.seller.full_name if contract.seller else None,
+            summary=SaleService._build_summary(contract),
+        )
+
+    @staticmethod
+    async def create_from_request(
+        db: AsyncSession,
+        data: ContractCreateRequest,
+        *,
+        seller_id: UUID | None,
+    ) -> Contract:
+        payload = ContractCreate(
+            sale_modality=data.sale_modality,
+            down_payment=data.down_payment,
+            installment_count=data.installment_count,
+            contract_date=data.contract_date,
+            notes=data.notes,
+        )
+        if data.workflow_instance_id:
+            workflow = await db.get(WorkflowInstance, data.workflow_instance_id)
+            if not workflow or workflow.deleted_at is not None:
+                raise WorkflowNotFoundError('Negócio não encontrado')
+            return await ContractService.create_for_workflow(
+                db, workflow, payload, seller_id=seller_id
+            )
+
+        reservation = await db.get(Reservation, data.reservation_id)
+        if not reservation or reservation.deleted_at is not None:
+            raise WorkflowNotFoundError('Reserva não encontrada')
+        if reservation.status != 'active':
+            raise WorkflowRuleViolationError('Reserva não está activa')
+        if not reservation.workflow_instance_id:
+            raise WorkflowRuleViolationError(
+                'A reserva não tem negócio associado — associe um negócio antes de criar o contrato'
+            )
+        workflow = await db.get(WorkflowInstance, reservation.workflow_instance_id)
+        if not workflow or workflow.deleted_at is not None:
+            raise WorkflowNotFoundError('Negócio associado à reserva não encontrado')
+        return await ContractService.create_for_workflow(
+            db, workflow, payload, seller_id=seller_id
+        )
+
+    @staticmethod
+    async def update_contract(
+        db: AsyncSession,
+        contract: Contract,
+        data: ContractUpdate,
+        *,
+        user_id: UUID | None,
+    ) -> Contract:
+        if contract.status == 'cancelled':
+            raise WorkflowRuleViolationError('Contrato cancelado não pode ser editado')
+        updates = data.model_dump(exclude_unset=True)
+        if not updates:
+            return contract
+        allowed = {'notes', 'contract_date'}
+        if contract.status != 'draft':
+            disallowed = set(updates) - allowed
+            if disallowed:
+                raise WorkflowRuleViolationError(
+                    'Apenas notas e data podem ser editadas após rascunho'
+                )
+        for field, value in updates.items():
+            setattr(contract, field, value)
+        await db.flush()
+        await AuditService.log(
+            db,
+            user_id=user_id,
+            action='contract.update',
+            entity_name='contract',
+            entity_id=contract.id,
+            new_values={k: str(v) for k, v in updates.items()},
+        )
+        return contract
+
+    @staticmethod
+    async def sign(db: AsyncSession, contract: Contract, *, user_id: UUID | None) -> Contract:
+        if contract.status != 'draft':
+            raise WorkflowRuleViolationError('Apenas contratos em rascunho podem ser assinados')
+        await ContractService.sign_contract(db, contract)
+        await AuditService.log(
+            db,
+            user_id=user_id,
+            action='contract.sign',
+            entity_name='contract',
+            entity_id=contract.id,
+            new_values={'status': 'signed'},
+        )
+        return contract
+
+    @staticmethod
+    async def activate(db: AsyncSession, contract: Contract, *, user_id: UUID | None) -> Contract:
+        if contract.status not in {'signed', 'draft'}:
+            raise WorkflowRuleViolationError(
+                'Contrato deve estar assinado ou em rascunho para activação'
+            )
+        if contract.status == 'draft':
+            await ContractService.sign_contract(db, contract)
+        await ContractService.activate_contract(db, contract)
+        await AuditService.log(
+            db,
+            user_id=user_id,
+            action='contract.activate',
+            entity_name='contract',
+            entity_id=contract.id,
+            new_values={'status': 'active'},
+        )
+        return contract
+
+    @staticmethod
+    async def complete(db: AsyncSession, contract: Contract, *, user_id: UUID | None) -> Contract:
+        if contract.status not in {'active', 'signed'}:
+            raise WorkflowRuleViolationError(
+                'Contrato deve estar activo ou assinado para conclusão'
+            )
+        if not SaleFinanceHelper.is_fully_paid(contract):
+            raise WorkflowRuleViolationError(
+                'Contrato não pode ser concluído — pagamentos pendentes'
+            )
+        await ContractService.mark_paid_off(db, contract)
+        await AuditService.log(
+            db,
+            user_id=user_id,
+            action='contract.complete',
+            entity_name='contract',
+            entity_id=contract.id,
+            new_values={'status': 'paid_off'},
+        )
+        return contract
+
+    @staticmethod
+    async def cancel(db: AsyncSession, contract: Contract, *, user_id: UUID | None) -> Contract:
+        if contract.status == 'cancelled':
+            return contract
+        if contract.status == 'paid_off':
+            raise WorkflowRuleViolationError('Contrato concluído não pode ser cancelado')
+        await ContractService.cancel_contract(db, contract)
+        await AuditService.log(
+            db,
+            user_id=user_id,
+            action='contract.cancel',
+            entity_name='contract',
+            entity_id=contract.id,
+            new_values={'status': 'cancelled'},
+        )
+        return contract
