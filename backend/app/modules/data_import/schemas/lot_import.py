@@ -10,6 +10,8 @@ class ColumnMapping(BaseModel):
     block: str | None = None
     lot_number: str | None = None
     lot_type: str | None = None
+    width: str | None = None
+    length: str | None = None
     area: str | None = None
     price: str | None = None
     status: str | None = None
@@ -44,6 +46,8 @@ class ImportRowPreview(BaseModel):
     block: str | None = None
     lot_number: str | None = None
     lot_type: str | None = None
+    width: str | None = None
+    length: str | None = None
     area: str | None = None
     price: str | None = None
     status: str | None = None

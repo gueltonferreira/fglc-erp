@@ -3,7 +3,7 @@
 Cria um conjunto de dados coerente e realista para demonstrar o FGLC ERP
 ponta-a-ponta. Todos os dados têm contexto (nada é aleatório):
 
-- 1 empreendimento: Vila Cumbula (Icolo e Bengo, Luanda)
+- 1 empreendimento: Vila Cumbula (Matola, Maputo)
 - 759 lotes: parcelamento em grelha (quadras), com geometria GIS por lote
 - 5 clientes
 - 5 leads (parte convertidos em clientes, parte em pipeline)
@@ -57,7 +57,7 @@ BLOCK_COLS = 5
 GAP = 4.0
 ROAD = 12.0
 
-# Perfis de lote por quadra (largura m, profundidade m, preço/m² AOA).
+# Perfis de lote por quadra (largura m, profundidade m, preço/m² MT).
 # A área do lote corresponde exactamente ao polígono desenhado no mapa.
 TIERS: list[tuple[float, float, Decimal]] = [
     (15.0, 25.0, Decimal("45000")),  # padrão   -> 375 m²
@@ -141,6 +141,8 @@ def _build_lots(development_id) -> list[Lot]:
                     lot_number=f"{lot_seq:03d}",
                     block=block_label,
                     lot_type="residential",
+                    width=Decimal(str(width)),
+                    length=Decimal(str(depth)),
                     area=area,
                     price=price,
                     status=status,
@@ -148,6 +150,8 @@ def _build_lots(development_id) -> list[Lot]:
                     coordinates={
                         "geometry": {"type": "Polygon", "coordinates": [ring]},
                         "centroid": centroid,
+                        "width": width,
+                        "length": depth,
                     },
                     notes=None,
                 )
@@ -243,10 +247,10 @@ async def seed_demo() -> None:
                 "Loteamento residencial da Vila Cumbula com 759 lotes "
                 "distribuídos por quadras, com infra-estruturas e áreas verdes."
             ),
-            address="Estrada Nacional EN230, Vila Cumbula",
-            city="Icolo e Bengo",
-            province="Luanda",
-            country="Angola",
+            address="Estrada Nacional N4, Vila Cumbula",
+            city="Matola",
+            province="Maputo",
+            country="Moçambique",
             total_area=Decimal("450000.00"),
             status="selling",
             start_date=date(2025, 1, 15),
@@ -263,6 +267,18 @@ async def seed_demo() -> None:
             "unit": "m",
             "grid": True,
         }
+        from app.models.development_map import DevelopmentMap
+
+        db.add(
+            DevelopmentMap(
+                development_id=development.id,
+                name="Mapa Oficial — Vila Cumbula",
+                source_type="seed",
+                lot_match_field="registry_number",
+                imported_at=datetime.now(UTC),
+                notes="Parcelamento gerado a partir do layout oficial (demo).",
+            )
+        )
         db.add_all(lots)
         await db.flush()
 
@@ -277,14 +293,14 @@ async def seed_demo() -> None:
                 client_number="CLI-0001",
                 full_name="João Baptista Nunes",
                 document_type="BI",
-                document_number="004512378LA041",
+                document_number="0045123780123",
                 tax_number="1045123783",
                 email="joao.nunes@gmail.com",
-                phone="+244 923 118 442",
-                address="Rua Comandante Gika, 45",
-                city="Luanda",
-                province="Luanda",
-                country="Angola",
+                phone="+258 84 311 8442",
+                address="Avenida Julius Nyerere, 45",
+                city="Maputo",
+                province="Maputo",
+                country="Moçambique",
                 notes="Comprou lote à vista na Vila Cumbula.",
                 is_active=True,
             ),
@@ -292,29 +308,29 @@ async def seed_demo() -> None:
                 client_number="CLI-0002",
                 full_name="Maria da Conceição Fernandes",
                 document_type="BI",
-                document_number="006721554LA038",
+                document_number="0067215540238",
                 tax_number="1067215547",
                 email="maria.fernandes@outlook.com",
-                phone="+244 912 774 903",
-                address="Bairro Talatona, Via S8",
-                city="Luanda",
-                province="Luanda",
-                country="Angola",
+                phone="+258 85 277 4903",
+                address="Bairro Costa do Sol, Via S8",
+                city="Maputo",
+                province="Maputo",
+                country="Moçambique",
                 notes="Aquisição a prestações (24 meses).",
                 is_active=True,
             ),
             Client(
                 client_number="CLI-0003",
-                full_name="Construções Kwanza, Lda.",
+                full_name="Construções Metical, Lda.",
                 document_type="NIF",
                 document_number="5417036201",
                 tax_number="5417036201",
-                email="geral@construcoeskwanza.co.ao",
-                phone="+244 222 447 810",
-                address="Avenida 4 de Fevereiro, 112",
-                city="Luanda",
-                province="Luanda",
-                country="Angola",
+                email="geral@construcoesmetical.co.mz",
+                phone="+258 21 344 7810",
+                address="Avenida 25 de Setembro, 112",
+                city="Maputo",
+                province="Maputo",
+                country="Moçambique",
                 notes="Empresa — reserva de lote para projecto habitacional.",
                 is_active=True,
             ),
@@ -322,14 +338,14 @@ async def seed_demo() -> None:
                 client_number="CLI-0004",
                 full_name="Ana Paula dos Santos",
                 document_type="BI",
-                document_number="009238471LA045",
+                document_number="0092384710456",
                 tax_number="1092384710",
                 email="ana.santos@gmail.com",
-                phone="+244 924 553 217",
-                address="Bairro Benfica, Rua 12",
-                city="Luanda",
-                province="Luanda",
-                country="Angola",
+                phone="+258 84 455 3217",
+                address="Bairro Polana Caniço, Rua 12",
+                city="Maputo",
+                province="Maputo",
+                country="Moçambique",
                 notes="Reserva formalizada, aguarda pagamento de entrada.",
                 is_active=True,
             ),
@@ -337,21 +353,21 @@ async def seed_demo() -> None:
                 client_number="CLI-0005",
                 full_name="Carlos Alberto Mendes",
                 document_type="BI",
-                document_number="003119842LA033",
+                document_number="0031198420333",
                 tax_number="1031198425",
                 email="carlos.mendes@gmail.com",
-                phone="+244 933 209 654",
-                address="Bairro Morro Bento, Rua da Paz",
-                city="Luanda",
-                province="Luanda",
-                country="Angola",
+                phone="+258 86 320 9654",
+                address="Bairro Sommerschield, Rua da Paz",
+                city="Maputo",
+                province="Maputo",
+                country="Moçambique",
                 notes="Cliente walk-in, em prospecção.",
                 is_active=True,
             ),
         ]
         db.add_all(clients)
         await db.flush()
-        c_joao, c_maria, c_kwanza, c_ana, _c_carlos = clients
+        c_joao, c_maria, c_metical, c_ana, _c_carlos = clients
 
         # 4) Leads -----------------------------------------------------------
         leads = [
@@ -359,7 +375,7 @@ async def seed_demo() -> None:
                 lead_number="LEAD-0001",
                 full_name="João Baptista Nunes",
                 email="joao.nunes@gmail.com",
-                phone="+244 923 118 442",
+                phone="+258 84 311 8442",
                 origin=LeadOrigin.REFERRAL,
                 interest="Lote residencial premium, pagamento à vista.",
                 budget=Decimal("40000000.00"),
@@ -374,7 +390,7 @@ async def seed_demo() -> None:
                 lead_number="LEAD-0002",
                 full_name="Maria da Conceição Fernandes",
                 email="maria.fernandes@outlook.com",
-                phone="+244 912 774 903",
+                phone="+258 85 277 4903",
                 origin=LeadOrigin.WEBSITE,
                 interest="Lote residencial, financiamento a prestações.",
                 budget=Decimal("20000000.00"),
@@ -389,7 +405,7 @@ async def seed_demo() -> None:
                 lead_number="LEAD-0003",
                 full_name="Ana Paula dos Santos",
                 email="ana.santos@gmail.com",
-                phone="+244 924 553 217",
+                phone="+258 84 455 3217",
                 origin=LeadOrigin.WALK_IN,
                 interest="Lote residencial padrão.",
                 budget=Decimal("18000000.00"),
@@ -404,7 +420,7 @@ async def seed_demo() -> None:
                 lead_number="LEAD-0004",
                 full_name="Pedro Miguel Sousa",
                 email="pedro.sousa@gmail.com",
-                phone="+244 945 662 108",
+                phone="+258 87 566 2108",
                 origin=LeadOrigin.SOCIAL_MEDIA,
                 interest="Lote de esquina, ainda a avaliar orçamento.",
                 budget=Decimal("30000000.00"),
@@ -417,7 +433,7 @@ async def seed_demo() -> None:
                 lead_number="LEAD-0005",
                 full_name="Teresa Neto Cardoso",
                 email="teresa.cardoso@gmail.com",
-                phone="+244 927 431 590",
+                phone="+258 82 743 1590",
                 origin=LeadOrigin.PHONE,
                 interest="Pedido de informação sobre lotes disponíveis.",
                 budget=Decimal("15000000.00"),
@@ -463,7 +479,7 @@ async def seed_demo() -> None:
             total_amount=lot_sold.price,
             down_payment=lot_sold.price,
             installment_count=1,
-            status="completed",
+            status="paid_off",
             sale_modality="cash",
             signed_at=now - timedelta(days=150),
             notes="Venda à vista — pagamento único por transferência bancária.",
@@ -479,7 +495,9 @@ async def seed_demo() -> None:
             installment_number=None,
             due_date=(now - timedelta(days=150)).date(),
             paid_at=now - timedelta(days=149),
+            original_amount=lot_sold.price,
             amount_due=lot_sold.price,
+            current_balance=Decimal("0.00"),
             amount_paid=lot_sold.price,
             payment_method="bank_transfer",
             bank_reference="BAI-2026-778451",
@@ -545,7 +563,9 @@ async def seed_demo() -> None:
             installment_number=None,
             due_date=(now - timedelta(days=80)).date(),
             paid_at=now - timedelta(days=79),
+            original_amount=down_b,
             amount_due=down_b,
+            current_balance=Decimal("0.00"),
             amount_paid=down_b,
             payment_method="bank_transfer",
             bank_reference="BFA-2026-114203",
@@ -558,7 +578,9 @@ async def seed_demo() -> None:
             installment_number=1,
             due_date=(now - timedelta(days=50)).date(),
             paid_at=now - timedelta(days=49),
+            original_amount=monthly_b,
             amount_due=monthly_b,
+            current_balance=Decimal("0.00"),
             amount_paid=monthly_b,
             payment_method="multicaixa",
             bank_reference="MCX-2026-330871",
@@ -571,7 +593,9 @@ async def seed_demo() -> None:
             installment_number=2,
             due_date=(now + timedelta(days=10)).date(),
             paid_at=None,
+            original_amount=monthly_b,
             amount_due=monthly_b,
+            current_balance=monthly_b,
             amount_paid=Decimal("0.00"),
             payment_method=None,
             bank_reference=None,
@@ -634,7 +658,7 @@ async def seed_demo() -> None:
             ),
             Reservation(
                 reservation_number="RES-0002",
-                client_id=c_kwanza.id,
+                client_id=c_metical.id,
                 lot_id=lot_reserved_solo.id,
                 lead_id=None,
                 workflow_instance_id=None,

@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -22,15 +22,25 @@ class SqlAlchemyWorkflowRepository:
         self, db: AsyncSession, *, prefix: str, workflow_type: str
     ) -> str:
         year = datetime.now(UTC).year
+        await db.execute(text('SELECT pg_advisory_xact_lock(:key)'), {'key': int(f'3{year}')})
         full_prefix = f'{prefix}-{year}-'
-        count = (
+        regex = f'^{prefix}-{year}-([0-9]+)$'
+        max_seq = (
             await db.execute(
-                select(func.count())
-                .select_from(WorkflowInstance)
-                .where(WorkflowInstance.reference_number.like(f'{full_prefix}%'))
+                text(
+                    """
+                    SELECT COALESCE(
+                        MAX(CAST(regexp_replace(reference_number, :regex, '\\1') AS INTEGER)),
+                        0
+                    )
+                    FROM workflow_instances
+                    WHERE reference_number ~ :regex
+                    """
+                ),
+                {'regex': regex},
             )
         ).scalar_one()
-        return f'{full_prefix}{count + 1:04d}'
+        return f'{full_prefix}{(max_seq + 1):04d}'
 
     async def get_by_id(self, db: AsyncSession, instance_id: UUID) -> WorkflowInstance | None:
         result = await db.execute(
@@ -49,6 +59,19 @@ class SqlAlchemyWorkflowRepository:
                 WorkflowInstance.id == instance_id,
                 WorkflowInstance.deleted_at.is_(None),
             )
+        )
+        return result.scalar_one_or_none()
+
+    async def get_by_id_for_update(
+        self, db: AsyncSession, instance_id: UUID
+    ) -> WorkflowInstance | None:
+        result = await db.execute(
+            select(WorkflowInstance)
+            .where(
+                WorkflowInstance.id == instance_id,
+                WorkflowInstance.deleted_at.is_(None),
+            )
+            .with_for_update()
         )
         return result.scalar_one_or_none()
 

@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit_service import AuditService
@@ -14,11 +14,13 @@ from app.modules.workflow.domain.exceptions import (
     WorkflowNotFoundError,
     WorkflowRuleViolationError,
 )
-from app.modules.workflow.services.sale_workflow_service import SaleWorkflowService
+from app.modules.workflow.domain.sale_lot_policy import SaleLotPolicy
+from app.services.lot_allocation_service import LotAllocationService
 
 
 class ReservationService:
     ACTIVE_STATUS = 'active'
+    CONVERTED_STATUS = 'converted'
 
     @staticmethod
     def _active(query):
@@ -26,8 +28,25 @@ class ReservationService:
 
     @staticmethod
     async def _next_number(db: AsyncSession) -> str:
-        count = (await db.execute(select(func.count()).select_from(Reservation))).scalar_one()
-        return f'RES-{count + 1:04d}'
+        year = datetime.now(UTC).year
+        await db.execute(text('SELECT pg_advisory_xact_lock(:key)'), {'key': int(f'4{year}')})
+        regex = r'^RES-([0-9]+)$'
+        max_seq = (
+            await db.execute(
+                text(
+                    """
+                    SELECT COALESCE(
+                        MAX(CAST(regexp_replace(reservation_number, :regex, '\\1') AS INTEGER)),
+                        0
+                    )
+                    FROM reservations
+                    WHERE reservation_number ~ :regex
+                    """
+                ),
+                {'regex': regex},
+            )
+        ).scalar_one()
+        return f'RES-{(max_seq + 1):04d}'
 
     @staticmethod
     async def _to_response(db: AsyncSession, reservation: Reservation) -> ReservationResponse:
@@ -70,23 +89,101 @@ class ReservationService:
 
     @staticmethod
     async def _assert_lot_available(db: AsyncSession, lot: Lot, *, exclude_id: UUID | None = None) -> None:
-        if lot.deleted_at is not None:
-            raise WorkflowRuleViolationError('Lote não encontrado')
-        if lot.status not in ('available', 'reserved'):
-            raise WorkflowRuleViolationError(
-                f'O lote não está disponível para reserva (estado: {lot.status})'
-            )
-        active_query = ReservationService._active(
+        await SaleLotPolicy.assert_reservable(db, lot, exclude_reservation_id=exclude_id)
+
+    @staticmethod
+    async def _get_active_for_workflow(
+        db: AsyncSession, instance: WorkflowInstance
+    ) -> Reservation | None:
+        query = ReservationService._active(
             select(Reservation).where(
-                Reservation.lot_id == lot.id,
                 Reservation.status == ReservationService.ACTIVE_STATUS,
+                or_(
+                    Reservation.workflow_instance_id == instance.id,
+                    Reservation.lot_id == instance.lot_id,
+                )
+                if instance.lot_id
+                else Reservation.workflow_instance_id == instance.id,
             )
         )
-        if exclude_id:
-            active_query = active_query.where(Reservation.id != exclude_id)
-        existing = (await db.execute(active_query)).scalar_one_or_none()
-        if existing and lot.status == 'available':
-            raise WorkflowRuleViolationError('Já existe uma reserva activa para este lote')
+        return (await db.execute(query)).scalar_one_or_none()
+
+    @staticmethod
+    async def ensure_for_workflow(
+        db: AsyncSession,
+        instance: WorkflowInstance,
+        *,
+        seller_id: UUID | None = None,
+        notes: str | None = None,
+    ) -> Reservation | None:
+        """Garante registo de reserva quando o negócio avança para Reserva."""
+        if not instance.lot_id or not instance.client_id:
+            return None
+
+        existing = await ReservationService._get_active_for_workflow(db, instance)
+        if existing:
+            if not existing.workflow_instance_id:
+                existing.workflow_instance_id = instance.id
+            if not existing.lead_id and instance.lead_id:
+                existing.lead_id = instance.lead_id
+            await db.flush()
+            return existing
+
+        lot = await LotAllocationService.lock_lot(db, instance.lot_id)
+        if not lot or lot.deleted_at is not None:
+            return None
+
+        reservation = Reservation(
+            reservation_number=await ReservationService._next_number(db),
+            client_id=instance.client_id,
+            lot_id=instance.lot_id,
+            lead_id=instance.lead_id,
+            workflow_instance_id=instance.id,
+            seller_id=seller_id or instance.owner_id or instance.started_by_id,
+            status=ReservationService.ACTIVE_STATUS,
+            notes=notes,
+        )
+        db.add(reservation)
+        lot.status = 'reserved'
+        await db.flush()
+        return reservation
+
+    @staticmethod
+    async def cancel_for_workflow(
+        db: AsyncSession,
+        instance: WorkflowInstance,
+        *,
+        user_id: UUID | None = None,
+    ) -> Reservation | None:
+        reservation = await ReservationService._get_active_for_workflow(db, instance)
+        if not reservation:
+            return None
+        await ReservationService.cancel(db, reservation, user_id=user_id)
+        return reservation
+
+    @staticmethod
+    async def mark_converted_for_workflow(
+        db: AsyncSession,
+        instance: WorkflowInstance,
+        *,
+        user_id: UUID | None = None,
+    ) -> Reservation | None:
+        reservation = await ReservationService._get_active_for_workflow(db, instance)
+        if not reservation:
+            return None
+        old_status = reservation.status
+        reservation.status = ReservationService.CONVERTED_STATUS
+        await AuditService.log(
+            db,
+            user_id=user_id,
+            action='reservation.convert',
+            entity_name='reservation',
+            entity_id=reservation.id,
+            old_values={'status': old_status},
+            new_values={'status': ReservationService.CONVERTED_STATUS},
+        )
+        await db.flush()
+        return reservation
 
     @staticmethod
     async def list(
@@ -133,9 +230,11 @@ class ReservationService:
         client = await db.get(Client, data.client_id)
         if not client or client.deleted_at is not None:
             raise WorkflowRuleViolationError('Cliente não encontrado')
-        lot = await db.get(Lot, data.lot_id)
-        if not lot:
-            raise WorkflowRuleViolationError('Lote não encontrado')
+        lot = await LotAllocationService.lock_lot(db, data.lot_id)
+        if data.workflow_instance_id:
+            raise WorkflowRuleViolationError(
+                'Reservas do fluxo de venda são criadas automaticamente ao avançar o negócio'
+            )
         await ReservationService._assert_lot_available(db, lot)
 
         reservation = Reservation(
@@ -152,27 +251,6 @@ class ReservationService:
         db.add(reservation)
         lot.status = 'reserved'
         await db.flush()
-
-        if data.workflow_instance_id:
-            instance = await db.get(WorkflowInstance, data.workflow_instance_id)
-            if not instance or instance.deleted_at is not None:
-                raise WorkflowNotFoundError('Negócio não encontrado')
-            instance.client_id = data.client_id
-            instance.lot_id = data.lot_id
-            if not instance.development_id:
-                instance.development_id = lot.development_id
-            await db.flush()
-            if instance.current_state != SaleLotState.RESERVATION:
-                try:
-                    await SaleWorkflowService.transition(
-                        db,
-                        instance.id,
-                        to_state=SaleLotState.RESERVATION,
-                        user_id=seller_id,
-                        observations='Reserva de lote registada',
-                    )
-                except (InvalidTransitionError, WorkflowRuleViolationError):
-                    pass
 
         await AuditService.log(
             db,

@@ -4,8 +4,10 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.core.audit_service import AuditService
 from app.models.real_estate import Client, Contract, Payment, Receipt
 from app.modules.receipts.schemas.receipt import ReceiptDetailResponse, ReceiptListItem
+from app.modules.workflow.domain.exceptions import WorkflowRuleViolationError
 
 
 class ReceiptService:
@@ -106,3 +108,35 @@ class ReceiptService:
             notes=receipt.notes,
             issued_by_name=issued_by_name,
         )
+
+    @staticmethod
+    async def cancel(
+        db: AsyncSession,
+        receipt_id: UUID,
+        reason: str,
+        *,
+        user_id: UUID | None,
+    ) -> Receipt:
+        receipt = (
+            await db.execute(
+                select(Receipt)
+                .where(Receipt.id == receipt_id, Receipt.deleted_at.is_(None))
+                .with_for_update()
+            )
+        ).scalar_one_or_none()
+        if not receipt:
+            raise WorkflowRuleViolationError('Recibo não encontrado')
+        if receipt.status == 'cancelled':
+            raise WorkflowRuleViolationError('Recibo já está cancelado')
+        receipt.status = 'cancelled'
+        receipt.notes = reason
+        await db.flush()
+        await AuditService.log(
+            db,
+            user_id=user_id,
+            action='receipt.cancel',
+            entity_name='receipt',
+            entity_id=receipt.id,
+            new_values={'reason': reason},
+        )
+        return receipt

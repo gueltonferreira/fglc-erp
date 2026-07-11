@@ -46,7 +46,10 @@ def create_refresh_token(subject: str | int) -> str:
 
 
 def decode_token(token: str) -> dict[str, Any]:
+    normalized = token.strip()
+    if not normalized:
+        raise ValueError("Missing token")
     try:
-        return jwt.decode(token, settings.secret_key, algorithms=[settings.algorithm])
+        return jwt.decode(normalized, settings.secret_key, algorithms=[settings.algorithm])
     except JWTError as exc:
         raise ValueError("Invalid token") from exc

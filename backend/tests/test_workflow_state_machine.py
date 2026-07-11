@@ -17,9 +17,8 @@ def test_initial_state_is_lead() -> None:
 
 
 def test_valid_forward_transition_is_allowed() -> None:
-    # Lead -> Qualificado is part of the main path and must not raise.
     SALE_LOT_DEFINITION.validate_transition(
-        SaleLotState.LEAD, SaleLotState.QUALIFIED
+        SaleLotState.LEAD, SaleLotState.VISIT_SCHEDULED
     )
 
 

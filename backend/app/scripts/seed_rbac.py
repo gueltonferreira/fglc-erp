@@ -6,14 +6,9 @@ import os
 from sqlalchemy import select
 
 from app.core.database import AsyncSessionLocal
-from app.core.permissions import (
-    PERMISSION_DEFINITIONS,
-    ROLE_DEFINITIONS,
-    ROLE_PERMISSIONS,
-    RoleCode,
-)
-from app.models.rbac import Role, RolePermission
-from app.models.real_estate import Permission
+from app.core.permissions import RoleCode
+from app.core.rbac_sync import sync_rbac_catalog_async
+from app.models.rbac import Role
 from app.models.user import User
 from app.schemas.user import UserCreate
 from app.services.user_service import UserService
@@ -50,59 +45,9 @@ DEFAULT_USERS = [
 ]
 
 
-async def seed_permissions(session) -> dict[str, Permission]:
-    permission_map: dict[str, Permission] = {}
-
-    for item in PERMISSION_DEFINITIONS:
-        result = await session.execute(select(Permission).where(Permission.code == item["code"]))
-        permission = result.scalar_one_or_none()
-
-        if permission is None:
-            permission = Permission(
-                code=item["code"],
-                name=item["name"],
-                module=item["module"],
-                description=item.get("description"),
-            )
-            session.add(permission)
-            await session.flush()
-
-        permission_map[item["code"]] = permission
-
-    return permission_map
-
-
-async def seed_roles(session, permission_map: dict[str, Permission]) -> dict[str, Role]:
-    role_map: dict[str, Role] = {}
-
-    for item in ROLE_DEFINITIONS:
-        result = await session.execute(select(Role).where(Role.code == item["code"]))
-        role = result.scalar_one_or_none()
-
-        if role is None:
-            role = Role(
-                code=item["code"],
-                name=item["name"],
-                description=item["description"],
-            )
-            session.add(role)
-            await session.flush()
-
-        role_map[item["code"]] = role
-
-        assigned_codes = ROLE_PERMISSIONS[RoleCode(item["code"])]
-        for code in assigned_codes:
-            permission = permission_map[str(code)]
-            link_result = await session.execute(
-                select(RolePermission).where(
-                    RolePermission.role_id == role.id,
-                    RolePermission.permission_id == permission.id,
-                )
-            )
-            if link_result.scalar_one_or_none() is None:
-                session.add(RolePermission(role_id=role.id, permission_id=permission.id))
-
-    return role_map
+async def _load_role_map(session) -> dict[str, Role]:
+    result = await session.execute(select(Role).where(Role.deleted_at.is_(None)))
+    return {role.code: role for role in result.scalars().all()}
 
 
 async def seed_users(session, role_map: dict[str, Role]) -> None:
@@ -132,8 +77,8 @@ async def seed_users(session, role_map: dict[str, Role]) -> None:
 
 async def seed_rbac() -> None:
     async with AsyncSessionLocal() as session:
-        permission_map = await seed_permissions(session)
-        role_map = await seed_roles(session, permission_map)
+        await sync_rbac_catalog_async(session)
+        role_map = await _load_role_map(session)
         await seed_users(session, role_map)
         await session.commit()
         print("RBAC seed completed successfully.")

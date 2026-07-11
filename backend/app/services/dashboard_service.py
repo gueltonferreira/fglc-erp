@@ -10,6 +10,8 @@ from app.models.workflow import WorkflowInstance
 from app.modules.workflow.definitions.registry import WorkflowDefinitionRegistry
 from app.modules.workflow.definitions.sale_lot import SALE_LOT_DEFINITION
 from app.modules.workflow.definitions.sale_lot_states import SALE_LOT_TERMINAL_STATES
+from app.models.post_sale import PostSaleReceipt, PostSaleService, SaleDocumentationItem
+from app.modules.post_sale.services.service_manager import PostSaleServiceManager
 from app.schemas.dashboard import DashboardStatsResponse, DealStateCount
 
 
@@ -45,7 +47,7 @@ class DashboardService:
             await db.execute(
                 select(func.coalesce(func.sum(Payment.amount_paid), 0)).where(
                     Payment.deleted_at.is_(None),
-                    Payment.status == 'paid',
+                    Payment.status.in_(('paid', 'partial')),
                 )
             )
         ).scalar_one()
@@ -53,10 +55,20 @@ class DashboardService:
             await db.execute(
                 select(func.coalesce(func.sum(Payment.amount_due - Payment.amount_paid), 0)).where(
                     Payment.deleted_at.is_(None),
-                    Payment.status == 'pending',
+                    Payment.status.in_(('pending', 'partial', 'overdue')),
                 )
             )
         ).scalar_one()
+
+        post_sale_stats = await PostSaleServiceManager.dashboard_counts(db)
+        doc_rows = (
+            await db.execute(
+                select(SaleDocumentationItem.status, func.count()).where(
+                    SaleDocumentationItem.deleted_at.is_(None)
+                ).group_by(SaleDocumentationItem.status)
+            )
+        ).all()
+        doc_counts = {status: count for status, count in doc_rows}
 
         return DashboardStatsResponse(
             developments_count=await count(Development),
@@ -73,4 +85,9 @@ class DashboardService:
             total_received=Decimal(str(received)),
             total_pending=Decimal(str(pending)),
             deals_by_state=deals_by_state,
+            pending_services_count=post_sale_stats['pending_services_count'],
+            duat_in_progress_count=post_sale_stats['duat_in_progress_count'],
+            documentation_issued_count=doc_counts.get('issued', 0) + doc_counts.get('reissued', 0),
+            documentation_pending_count=doc_counts.get('draft', 0),
+            post_sale_revenue=post_sale_stats['post_sale_revenue'],
         )

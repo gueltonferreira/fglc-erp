@@ -137,7 +137,7 @@ class WorkflowApplicationService:
     async def transition(
         self, db: AsyncSession, command: TransitionWorkflowCommand
     ) -> WorkflowInstance:
-        instance = await self._repository.get_by_id(db, command.instance_id)
+        instance = await self._repository.get_by_id_for_update(db, command.instance_id)
         if not instance:
             raise WorkflowNotFoundError('Instância de workflow não encontrada')
 

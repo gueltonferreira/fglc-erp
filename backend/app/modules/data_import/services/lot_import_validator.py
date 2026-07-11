@@ -5,6 +5,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.lot_format import calculate_lot_area_from_dimensions
 from app.models.real_estate import Development, Lot
 from app.modules.data_import.constants import VALID_LOT_STATUSES, LotImportField
 from app.modules.data_import.schemas.lot_import import (
@@ -66,6 +67,8 @@ class LotImportValidator:
                     block=mapped.get(LotImportField.BLOCK),
                     lot_number=mapped.get(LotImportField.LOT_NUMBER),
                     lot_type=mapped.get(LotImportField.LOT_TYPE) or 'residential',
+                    width=str(mapped.get(LotImportField.WIDTH)) if mapped.get(LotImportField.WIDTH) else None,
+                    length=str(mapped.get(LotImportField.LENGTH)) if mapped.get(LotImportField.LENGTH) else None,
                     area=str(mapped.get(LotImportField.AREA)) if mapped.get(LotImportField.AREA) else None,
                     price=str(mapped.get(LotImportField.PRICE)) if mapped.get(LotImportField.PRICE) else None,
                     status=mapped.get(LotImportField.STATUS) or 'available',
@@ -113,6 +116,8 @@ class LotImportValidator:
         code = mapped.get(LotImportField.CODE)
         block = mapped.get(LotImportField.BLOCK)
         lot_number = mapped.get(LotImportField.LOT_NUMBER)
+        width = mapped.get(LotImportField.WIDTH)
+        length = mapped.get(LotImportField.LENGTH)
         area = mapped.get(LotImportField.AREA)
         price = mapped.get(LotImportField.PRICE)
         status = mapped.get(LotImportField.STATUS) or 'available'
@@ -179,12 +184,34 @@ class LotImportValidator:
                     )
                 )
 
-        if area is None:
+        if width is not None and (not isinstance(width, Decimal) or width <= 0):
+            errors.append(
+                ImportRowError(
+                    row_number=row_number,
+                    field='width',
+                    message='Largura deve ser um número positivo',
+                    code=code,
+                )
+            )
+        if length is not None and (not isinstance(length, Decimal) or length <= 0):
+            errors.append(
+                ImportRowError(
+                    row_number=row_number,
+                    field='length',
+                    message='Comprimento deve ser um número positivo',
+                    code=code,
+                )
+            )
+
+        has_dimensions = isinstance(width, Decimal) and width > 0 and isinstance(length, Decimal) and length > 0
+        if has_dimensions:
+            area = calculate_lot_area_from_dimensions(width, length)
+        elif area is None:
             errors.append(
                 ImportRowError(
                     row_number=row_number,
                     field='area',
-                    message='Área é obrigatória',
+                    message='Indique largura/comprimento ou área',
                     code=code,
                 )
             )

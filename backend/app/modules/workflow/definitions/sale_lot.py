@@ -1,10 +1,10 @@
 from app.modules.workflow.definitions.sale_lot_states import (
-    SALE_LOT_FINANCIAL_STATES,
     SALE_LOT_LABELS,
     SALE_LOT_MAIN_PATH,
     SALE_LOT_TERMINAL_STATES,
     SaleLotState,
 )
+from app.modules.workflow.domain.sale_lot_paths import branch_allowed_targets
 from app.modules.workflow.domain.hooks import WorkflowHooks
 from app.modules.workflow.domain.state_machine import StateDefinition, WorkflowDefinition
 
@@ -12,7 +12,7 @@ from app.modules.workflow.domain.state_machine import StateDefinition, WorkflowD
 def _build_sale_lot_transitions() -> dict[str, frozenset[str]]:
     transitions: dict[str, frozenset[str]] = {}
     for index, state in enumerate(SALE_LOT_MAIN_PATH):
-        allowed: set[str] = set()
+        allowed: set[str] = set(branch_allowed_targets(state))
         if index + 1 < len(SALE_LOT_MAIN_PATH):
             allowed.add(SALE_LOT_MAIN_PATH[index + 1])
         if state not in SALE_LOT_TERMINAL_STATES:
@@ -58,8 +58,11 @@ def get_sale_lot_hooks() -> WorkflowHooks:
             SaleLotLotSyncEffect,
             SaleLotPaidOffGuard,
             SaleLotRequireLotGuard,
+            SaleLotReservationSyncEffect,
             SaleLotTerminalTimestampsEffect,
         )
+
+        from app.modules.workflow.integrations.sale_lot_path_guard import SaleLotPathGuard
 
         _sale_lot_hooks = WorkflowHooks(
             guards=[
@@ -67,6 +70,7 @@ def get_sale_lot_hooks() -> WorkflowHooks:
                 SaleLotRequireLotGuard(),
                 SaleLotClientGuard(),
                 SaleLotLotAvailabilityGuard(),
+                SaleLotPathGuard(),
                 SaleLotContractGuard(),
                 SaleLotDownPaymentGuard(),
                 SaleLotContractSignedGuard(),
@@ -76,6 +80,7 @@ def get_sale_lot_hooks() -> WorkflowHooks:
                 SaleLotTerminalTimestampsEffect(),
                 SaleLotContractLifecycleEffect(),
                 SaleLotLotSyncEffect(),
+                SaleLotReservationSyncEffect(),
                 SaleLotLeadSyncEffect(),
             ],
         )

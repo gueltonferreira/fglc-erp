@@ -24,3 +24,8 @@ class DashboardStatsResponse(BaseModel):
     total_received: Decimal
     total_pending: Decimal
     deals_by_state: list[DealStateCount]
+    pending_services_count: int = 0
+    duat_in_progress_count: int = 0
+    documentation_issued_count: int = 0
+    documentation_pending_count: int = 0
+    post_sale_revenue: Decimal = Decimal('0')

@@ -12,7 +12,9 @@ def test_sale_lot_main_path_covers_mvp_stages():
 
 def test_sale_lot_path_order():
     lead_idx = SALE_LOT_MAIN_PATH.index(SaleLotState.LEAD)
+    visit_idx = SALE_LOT_MAIN_PATH.index(SaleLotState.VISIT_SCHEDULED)
+    qualified_idx = SALE_LOT_MAIN_PATH.index(SaleLotState.QUALIFIED)
     reservation_idx = SALE_LOT_MAIN_PATH.index(SaleLotState.RESERVATION)
     entrada_idx = SALE_LOT_MAIN_PATH.index(SaleLotState.ENTRADA_RECEBIDA)
     contract_idx = SALE_LOT_MAIN_PATH.index(SaleLotState.CONTRACT_SIGNED)
-    assert lead_idx < reservation_idx < entrada_idx < contract_idx
+    assert lead_idx < visit_idx < qualified_idx < reservation_idx < entrada_idx < contract_idx

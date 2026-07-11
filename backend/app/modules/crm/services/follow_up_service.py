@@ -73,7 +73,7 @@ class FollowUpService:
         if not lead or lead.deleted_at is not None:
             raise ValueError('Lead não encontrado')
         follow_up = CommercialFollowUp(
-            **data.model_dump(),
+            **data.model_dump(exclude={'assigned_to_id'}),
             created_by_id=created_by_id,
             assigned_to_id=data.assigned_to_id or created_by_id,
         )

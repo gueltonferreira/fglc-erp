@@ -4,6 +4,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.modules.sales.schemas.finance_inputs import ContractCreate, PaymentRegister
+
 
 class WorkflowTransitionResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -95,6 +97,63 @@ class SaleWorkflowLink(BaseModel):
     client_id: UUID | None = None
     lot_id: UUID | None = None
     development_id: UUID | None = None
+
+
+class WorkflowAvailableLotItem(BaseModel):
+    id: UUID
+    development_id: UUID
+    lot_number: str
+    block: str | None = None
+    lot_type: str
+    width: Decimal | None = None
+    length: Decimal | None = None
+    area: Decimal
+    price: Decimal
+    status: str
+    registry_number: str | None = None
+    development_name: str | None = None
+    development_code: str | None = None
+
+
+class WorkflowAvailableLotsResponse(BaseModel):
+    items: list[WorkflowAvailableLotItem]
+    total: int
+    development_id: UUID | None = None
+    development_name: str | None = None
+    fallback_all_developments: bool = False
+
+
+class WorkflowAdvanceRequest(BaseModel):
+    observations: str | None = Field(None, max_length=5000)
+    document_ids: list[UUID] = Field(default_factory=list)
+    metadata: dict | None = None
+    expected_state: str = Field(
+        ...,
+        max_length=50,
+        description='Estado actual do negócio no cliente — obrigatório para evitar avanços duplicados',
+    )
+    lot_id: UUID | None = None
+    contract: ContractCreate | None = None
+    payment: PaymentRegister | None = None
+
+
+class WorkflowCommandResponse(BaseModel):
+    workflow_id: UUID
+    current_state: str
+    current_state_label: str
+    action_label: str
+    can_advance: bool
+    requires_payload: str | None = None
+    blockers: list[str] = Field(default_factory=list)
+    next_state: str | None = None
+    required_permission: str | None = None
+
+
+class WorkflowAdvanceResult(BaseModel):
+    workflow: WorkflowInstanceResponse
+    operations: list[str] = Field(default_factory=list)
+    advanced: bool = True
+    message: str | None = None
 
 
 class SaleWorkflowTransition(TransitionWorkflowRequest):

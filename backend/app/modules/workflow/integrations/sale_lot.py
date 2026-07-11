@@ -1,5 +1,7 @@
 from uuid import UUID
 
+import logging
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -10,11 +12,26 @@ from app.modules.crm.constants import LeadStatus
 from app.modules.workflow.definitions.sale_lot_states import SaleLotState, SALE_LOT_TERMINAL_STATES
 from app.modules.workflow.domain.exceptions import WorkflowRuleViolationError
 from app.modules.workflow.domain.value_objects import TransitionPayload
+from app.modules.workflow.domain.sale_lot_paths import (
+    is_full_cash_path,
+    resolve_payment_path,
+)
+from app.modules.finance.services.calculator import FinanceCalculator
+from app.modules.finance.services.receivable_service import ReceivableService
 from app.modules.sales.services.contract_service import ContractService
 from app.modules.sales.services.finance_helper import SaleFinanceHelper
 
+logger = logging.getLogger(__name__)
+
 
 class SaleLotCancelGuard:
+    _NON_CANCELLABLE_FROM: frozenset[str] = frozenset({
+        SaleLotState.PAID_OFF,
+        SaleLotState.LOT_DELIVERED,
+        SaleLotState.DOCUMENTATION,
+        SaleLotState.COMPLETED,
+    })
+
     async def before_transition(
         self,
         db: AsyncSession,
@@ -23,6 +40,16 @@ class SaleLotCancelGuard:
     ) -> None:
         if payload.to_state != SaleLotState.CANCELLED:
             return
+        if from_state := instance.current_state:
+            if from_state in self._NON_CANCELLABLE_FROM:
+                raise WorkflowRuleViolationError(
+                    'Não é possível cancelar após quitação ou entrega do lote'
+                )
+        contract = await SaleFinanceHelper.get_contract_by_workflow(db, instance.id)
+        if contract and SaleFinanceHelper.is_fully_paid(contract):
+            raise WorkflowRuleViolationError(
+                'Não é possível cancelar após quitação integral do contrato'
+            )
         if not (payload.observations and payload.observations.strip()):
             raise WorkflowRuleViolationError(
                 'Observações obrigatórias para cancelar o processo'
@@ -39,6 +66,22 @@ class SaleLotRequireLotGuard:
         if payload.to_state != SaleLotState.RESERVATION:
             return
         if not instance.lot_id:
+            logger.error(
+                "Reservation transition blocked: workflow_instance.lot_id is NULL",
+                extra={
+                    "workflow_id": str(instance.id),
+                    "workflow_instance_id": str(instance.id),
+                    "workflow_instance_current_state": str(instance.current_state),
+                    "workflow_instance_lot_id": None,
+                    "workflow_instance_client_id": str(instance.client_id)
+                    if instance.client_id
+                    else None,
+                    "workflow_instance_contract_id": str(instance.contract_id)
+                    if instance.contract_id
+                    else None,
+                    "to_state": str(payload.to_state),
+                },
+            )
             raise WorkflowRuleViolationError(
                 'É necessário associar um lote antes de avançar para Reserva'
             )
@@ -55,6 +98,7 @@ class SaleLotClientGuard:
             SaleLotState.RESERVATION,
             SaleLotState.ENTRADA_RECEBIDA,
             SaleLotState.CONTRACT_SIGNED,
+            SaleLotState.PAYMENT_PLAN,
         }:
             return
         if instance.client_id:
@@ -83,23 +127,22 @@ class SaleLotLotAvailabilityGuard:
         lot = await db.get(Lot, instance.lot_id)
         if not lot or lot.deleted_at is not None:
             raise WorkflowRuleViolationError('Lote não encontrado')
-        if lot.status not in ('available', 'reserved'):
+        if lot.status != 'available':
             raise WorkflowRuleViolationError(
                 f'O lote não está disponível para reserva (estado: {lot.status})'
             )
-        if lot.status == 'reserved':
-            other = await db.execute(
-                select(WorkflowInstance).where(
-                    WorkflowInstance.lot_id == lot.id,
-                    WorkflowInstance.id != instance.id,
-                    WorkflowInstance.deleted_at.is_(None),
-                    WorkflowInstance.current_state.notin_(SALE_LOT_TERMINAL_STATES),
-                )
+        other = await db.execute(
+            select(WorkflowInstance).where(
+                WorkflowInstance.lot_id == lot.id,
+                WorkflowInstance.id != instance.id,
+                WorkflowInstance.deleted_at.is_(None),
+                WorkflowInstance.current_state.notin_(SALE_LOT_TERMINAL_STATES),
             )
-            if other.scalar_one_or_none():
-                raise WorkflowRuleViolationError(
-                    'O lote já está reservado noutro fluxo activo'
-                )
+        )
+        if other.scalar_one_or_none():
+            raise WorkflowRuleViolationError(
+                'O lote já está associado a outro fluxo de venda activo'
+            )
 
 
 class SaleLotContractGuard:
@@ -109,12 +152,16 @@ class SaleLotContractGuard:
         instance: WorkflowInstance,
         payload: TransitionPayload,
     ) -> None:
-        if payload.to_state != SaleLotState.ENTRADA_RECEBIDA:
+        if payload.to_state not in {
+            SaleLotState.ENTRADA_RECEBIDA,
+            SaleLotState.CONTRACT_SIGNED,
+            SaleLotState.PAYMENT_PLAN,
+        }:
             return
         contract = await SaleFinanceHelper.get_contract_by_workflow(db, instance.id)
         if not contract:
             raise WorkflowRuleViolationError(
-                'É necessário criar o contrato antes de avançar para Entrada Recebida'
+                'É necessário criar o contrato antes de avançar'
             )
 
 
@@ -176,6 +223,10 @@ class SaleLotPaidOffGuard:
             raise WorkflowRuleViolationError(
                 'O contrato não está integralmente quitado'
             )
+        if await ReceivableService.has_open_obligations(db, contract.id):
+            raise WorkflowRuleViolationError(
+                'Existem cobranças em aberto — liquide todas as obrigações antes da quitação'
+            )
 
 
 class SaleLotTerminalTimestampsEffect:
@@ -212,6 +263,12 @@ class SaleLotContractLifecycleEffect:
             return
         if payload.to_state == SaleLotState.CONTRACT_SIGNED:
             await ContractService.sign_contract(db, contract)
+        elif payload.to_state == SaleLotState.PAYMENT_PLAN:
+            payment_path = resolve_payment_path(instance, contract)
+            if not is_full_cash_path(payment_path):
+                await ContractService.ensure_payment_plan(db, contract)
+        elif payload.to_state == SaleLotState.DOCUMENTATION:
+            pass
         elif payload.to_state == SaleLotState.IN_PAYMENT:
             await ContractService.activate_contract(db, contract)
         elif payload.to_state == SaleLotState.PAID_OFF:
@@ -237,43 +294,101 @@ class SaleLotLotSyncEffect:
 
         if payload.to_state == SaleLotState.RESERVATION:
             lot.status = 'reserved'
+        elif payload.to_state == SaleLotState.CONTRACT_SIGNED and from_state == SaleLotState.PAID_OFF:
+            # Caminho quitação total: contrato após quitado mantém lote vendido no mapa
+            lot.status = 'sold'
         elif payload.to_state in {
             SaleLotState.ENTRADA_RECEBIDA,
             SaleLotState.CONTRACT_SIGNED,
+            SaleLotState.PAYMENT_PLAN,
             SaleLotState.IN_PAYMENT,
         }:
             lot.status = 'in_payment'
         elif payload.to_state == SaleLotState.PAID_OFF:
+            lot.status = 'sold'
+        elif payload.to_state in {
+            SaleLotState.LOT_DELIVERED,
+            SaleLotState.DOCUMENTATION,
+            SaleLotState.COMPLETED,
+        }:
             lot.status = 'sold'
         elif payload.to_state == SaleLotState.CANCELLED:
             if from_state in {
                 SaleLotState.RESERVATION,
                 SaleLotState.ENTRADA_RECEBIDA,
                 SaleLotState.CONTRACT_SIGNED,
+                SaleLotState.PAYMENT_PLAN,
                 SaleLotState.IN_PAYMENT,
             }:
                 lot.status = 'available'
+            elif from_state in {
+                SaleLotState.PAID_OFF,
+                SaleLotState.LOT_DELIVERED,
+                SaleLotState.DOCUMENTATION,
+            }:
+                lot.status = 'sold'
         await db.flush()
+
+
+class SaleLotReservationSyncEffect:
+    """Mantém a entidade Reservation sincronizada com transições do fluxo de venda."""
+
+    _POST_RESERVATION_STATES = frozenset({
+        SaleLotState.ENTRADA_RECEBIDA,
+        SaleLotState.CONTRACT_SIGNED,
+        SaleLotState.PAYMENT_PLAN,
+        SaleLotState.IN_PAYMENT,
+        SaleLotState.PAID_OFF,
+        SaleLotState.LOT_DELIVERED,
+        SaleLotState.DOCUMENTATION,
+        SaleLotState.COMPLETED,
+    })
+
+    async def after_transition(
+        self,
+        db: AsyncSession,
+        instance: WorkflowInstance,
+        payload: TransitionPayload,
+        *,
+        from_state: str,
+    ) -> None:
+        from app.modules.reservations.services.reservation_service import ReservationService
+
+        if payload.to_state == SaleLotState.RESERVATION:
+            await ReservationService.ensure_for_workflow(
+                db,
+                instance,
+                notes=payload.observations,
+            )
+        elif payload.to_state == SaleLotState.CANCELLED:
+            await ReservationService.cancel_for_workflow(db, instance)
+        elif (
+            from_state == SaleLotState.RESERVATION
+            and payload.to_state in self._POST_RESERVATION_STATES
+        ):
+            await ReservationService.mark_converted_for_workflow(db, instance)
 
 
 WORKFLOW_TO_LEAD_STATUS: dict[str, str] = {
     SaleLotState.LEAD: LeadStatus.NEW,
-    SaleLotState.QUALIFIED: LeadStatus.CONTACTED,
     SaleLotState.VISIT_SCHEDULED: LeadStatus.VISIT_SCHEDULED,
+    SaleLotState.VISIT_COMPLETED: LeadStatus.CONTACTED,
+    SaleLotState.QUALIFIED: LeadStatus.CONTACTED,
     SaleLotState.RESERVATION: LeadStatus.RESERVATION,
     SaleLotState.ENTRADA_RECEBIDA: LeadStatus.NEGOTIATION,
     SaleLotState.CONTRACT_SIGNED: LeadStatus.NEGOTIATION,
+    SaleLotState.PAYMENT_PLAN: LeadStatus.NEGOTIATION,
     SaleLotState.IN_PAYMENT: LeadStatus.NEGOTIATION,
     SaleLotState.PAID_OFF: LeadStatus.NEGOTIATION,
     SaleLotState.LOT_DELIVERED: LeadStatus.NEGOTIATION,
-    SaleLotState.DUAT_ISSUED: LeadStatus.NEGOTIATION,
+    SaleLotState.DOCUMENTATION: LeadStatus.NEGOTIATION,
     SaleLotState.COMPLETED: LeadStatus.CONVERTED,
     SaleLotState.CANCELLED: LeadStatus.LOST,
 }
 
 LEAD_STATUS_TO_WORKFLOW: dict[str, str] = {
     LeadStatus.NEW: SaleLotState.LEAD,
-    LeadStatus.CONTACTED: SaleLotState.QUALIFIED,
+    LeadStatus.CONTACTED: SaleLotState.VISIT_COMPLETED,
     LeadStatus.VISIT_SCHEDULED: SaleLotState.VISIT_SCHEDULED,
     LeadStatus.RESERVATION: SaleLotState.RESERVATION,
     LeadStatus.LOST: SaleLotState.CANCELLED,

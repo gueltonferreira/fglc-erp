@@ -1,12 +1,15 @@
 from uuid import UUID
 
-from sqlalchemy import or_, select
+import re
+
+from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.real_estate import Client, Development, Lot
+from app.models.real_estate import Client, Contract, Development, Lot
 from app.models.workflow import WorkflowInstance
 from app.modules.gis.constants import GIS_LAYER_TYPES, GIS_STATUS_LABELS, GIS_STATUS_THEME
 from app.modules.gis.schemas.gis import (
+    DevelopmentMapResponse,
     GisLayerState,
     GisLotObject,
     GisMapBounds,
@@ -17,6 +20,7 @@ from app.modules.gis.schemas.gis import (
     GisStatusThemeItem,
 )
 from app.modules.gis.services.geometry import parse_stored_coordinates
+from app.modules.gis.services.development_map_service import DevelopmentMapService
 
 
 class GisLotService:
@@ -65,6 +69,8 @@ class GisLotService:
             block=lot.block,
             polygon=polygon,
             centroid=centroid,
+            width=lot.width,
+            length=lot.length,
             area=lot.area,
             status=lot.status,
             deal_id=workflow.id if workflow else None,
@@ -140,10 +146,16 @@ class GisLotService:
                 max_y=float(b['maxY']),
             )
 
+        development_map = await DevelopmentMapService.get_for_development(db, development_id)
+        map_response = None
+        if development_map:
+            map_response = DevelopmentMapResponse.model_validate(development_map)
+
         return GisMapResponse(
             development_id=development.id,
             development_name=development.name,
             development_code=development.code,
+            development_map=map_response,
             lots=gis_lots,
             bounds=bounds,
             theme=GisLotService._theme(),
@@ -169,18 +181,52 @@ class GisLotService:
         if payload.status:
             query = query.where(Lot.status == payload.status)
 
-        if payload.client:
-            term = f'%{payload.client.strip()}%'
-            query = (
-                query.outerjoin(WorkflowInstance, WorkflowInstance.lot_id == Lot.id)
-                .outerjoin(Client, Client.id == WorkflowInstance.client_id)
-                .where(
+        if payload.dimension:
+            raw = payload.dimension.strip().lower().replace(' ', '').replace('×', 'x')
+            match = re.match(r'^(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)$', raw)
+            if match:
+                w, length = float(match.group(1)), float(match.group(2))
+                query = query.where(
                     or_(
-                        Client.full_name.ilike(term),
-                        Client.client_number.ilike(term),
+                        and_(Lot.width == w, Lot.length == length),
+                        and_(Lot.width == length, Lot.length == w),
                     )
                 )
-            )
+
+        if payload.client or payload.phone:
+            term_client = f'%{payload.client.strip()}%' if payload.client else None
+            term_phone = f'%{payload.phone.strip()}%' if payload.phone else None
+            query = query.outerjoin(
+                WorkflowInstance,
+                and_(
+                    WorkflowInstance.lot_id == Lot.id,
+                    WorkflowInstance.deleted_at.is_(None),
+                ),
+            ).outerjoin(Client, Client.id == WorkflowInstance.client_id)
+            client_filters = []
+            if term_client:
+                client_filters.append(
+                    or_(
+                        Client.full_name.ilike(term_client),
+                        Client.client_number.ilike(term_client),
+                    )
+                )
+            if term_phone:
+                client_filters.append(
+                    or_(
+                        Client.phone.ilike(term_phone),
+                        Client.alternate_phone.ilike(term_phone),
+                    )
+                )
+            if client_filters:
+                query = query.where(or_(*client_filters) if len(client_filters) > 1 else client_filters[0])
+
+        if payload.contract:
+            term = f'%{payload.contract.strip()}%'
+            query = query.join(
+                Contract,
+                and_(Contract.lot_id == Lot.id, Contract.deleted_at.is_(None)),
+            ).where(Contract.contract_number.ilike(term))
 
         result = await db.execute(query.order_by(Lot.block, Lot.lot_number))
         lots = list(result.scalars().unique().all())

@@ -12,7 +12,7 @@ class DevelopmentBase(BaseModel):
     address: str | None = Field(default=None, max_length=255)
     city: str | None = Field(default=None, max_length=120)
     province: str | None = Field(default=None, max_length=120)
-    country: str = Field(default='Angola', max_length=120)
+    country: str = Field(default='Moçambique', max_length=120)
     total_area: Decimal | None = Field(default=None, ge=0)
     status: str = Field(default='planning', max_length=30)
     start_date: date | None = None

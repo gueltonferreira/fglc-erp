@@ -5,6 +5,7 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.lot_format import apply_lot_dimension_defaults, calculate_lot_area_from_dimensions
 from app.core.audit_service import AuditService
 from app.models.real_estate import Development, Lot
 from app.modules.data_import.constants import LotImportField
@@ -76,13 +77,20 @@ class LotImportExecutor:
                 continue
 
             try:
+                lot_payload = apply_lot_dimension_defaults({
+                    'width': mapped.get(LotImportField.WIDTH),
+                    'length': mapped.get(LotImportField.LENGTH),
+                    'area': mapped.get(LotImportField.AREA),
+                })
                 lot = Lot(
                     development_id=development_id,
                     registry_number=code,
                     block=block,
                     lot_number=lot_number,
                     lot_type=mapped.get(LotImportField.LOT_TYPE) or 'residential',
-                    area=Decimal(str(mapped[LotImportField.AREA])),
+                    width=lot_payload.get('width'),
+                    length=lot_payload.get('length'),
+                    area=Decimal(str(lot_payload['area'])),
                     price=Decimal(str(mapped[LotImportField.PRICE])),
                     status=mapped.get(LotImportField.STATUS) or 'available',
                     notes=mapped.get(LotImportField.NOTES),

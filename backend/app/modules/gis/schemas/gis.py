@@ -2,7 +2,7 @@ from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class GisPoint(BaseModel):
@@ -22,6 +22,8 @@ class GisLotObject(BaseModel):
     block: str | None = None
     polygon: GisPolygon | None = None
     centroid: list[float] | None = None
+    width: Decimal | None = None
+    length: Decimal | None = None
     area: Decimal
     status: str
     deal_id: UUID | None = None
@@ -55,10 +57,27 @@ class GisLayerState(BaseModel):
     visible: bool = True
 
 
+class DevelopmentMapResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    development_id: UUID
+    name: str
+    source_type: str
+    reference_file_path: str | None = None
+    lot_match_field: str
+    viewport_config: dict | None = None
+    metadata_json: dict | None = None
+    is_active: bool
+    imported_at: datetime | None = None
+    notes: str | None = None
+
+
 class GisMapResponse(BaseModel):
     development_id: UUID
     development_name: str
     development_code: str
+    development_map: DevelopmentMapResponse | None = None
     lots: list[GisLotObject]
     bounds: GisMapBounds | None = None
     theme: list[GisStatusThemeItem]
@@ -71,8 +90,11 @@ class GisSearchRequest(BaseModel):
     development_id: UUID
     code: str | None = None
     client: str | None = None
+    phone: str | None = None
+    contract: str | None = None
     block: str | None = None
     status: str | None = None
+    dimension: str | None = None
 
 
 class GisSearchResponse(BaseModel):
@@ -127,15 +149,56 @@ class GisDossierTimelineItem(BaseModel):
     details: dict | None = None
 
 
+class GisDossierLead(BaseModel):
+    id: UUID
+    lead_number: str
+    full_name: str
+    phone: str | None = None
+    email: str | None = None
+    status: str
+
+
+class GisDossierReservation(BaseModel):
+    id: UUID
+    reservation_number: str
+    status: str
+    valid_until: str | None = None
+    client_name: str | None = None
+
+
+class GisDossierBalance(BaseModel):
+    total_due: Decimal
+    total_paid: Decimal
+    outstanding: Decimal
+
+
+class GisDossierLocation(BaseModel):
+    utm_easting: float | None = None
+    utm_northing: float | None = None
+    crs: str | None = None
+    latitude: float | None = None
+    longitude: float | None = None
+    label: str | None = None
+
+
 class GisLotDossier(BaseModel):
     lot_id: UUID
     code: str | None
     lot_number: str
     block: str | None
+    width: Decimal | None = None
+    length: Decimal | None = None
     area: Decimal
+    price: Decimal | None = None
     status: str
     notes: str | None
+    development_id: UUID | None = None
+    development_name: str | None = None
     client: GisDossierClient | None = None
+    lead: GisDossierLead | None = None
+    reservation: GisDossierReservation | None = None
+    balance: GisDossierBalance | None = None
+    location: GisDossierLocation | None = None
     deal: GisDossierDeal | None = None
     workflow_state: str | None = None
     payments: list[GisDossierPayment] = Field(default_factory=list)

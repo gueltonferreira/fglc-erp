@@ -3,8 +3,11 @@ from enum import StrEnum
 
 class RoleCode(StrEnum):
     ADMINISTRADOR = "administrador"
+    DIRETOR = "diretor"
     GERENTE = "gerente"
     COMERCIAL = "comercial"
+    FINANCEIRO = "financeiro"
+    JURIDICO = "juridico"
     CAIXA = "caixa"
 
 
@@ -63,14 +66,23 @@ class PermissionCode(StrEnum):
     PAYMENTS_VIEW = "payments.view"
     PAYMENTS_CREATE = "payments.create"
     PAYMENTS_UPDATE = "payments.update"
+    PAYMENTS_REVERSE = "payments.reverse"
 
     RECEIPTS_VIEW = "receipts.view"
     RECEIPTS_CREATE = "receipts.create"
     RECEIPTS_CANCEL = "receipts.cancel"
 
     DOCUMENTS_VIEW = "documents.view"
+    DOCUMENTS_CREATE = "documents.create"
+    DOCUMENTS_EDIT = "documents.edit"
+    DOCUMENTS_ISSUE = "documents.issue"
     DOCUMENTS_UPLOAD = "documents.upload"
     DOCUMENTS_DELETE = "documents.delete"
+
+    SERVICES_VIEW = "services.view"
+    SERVICES_CREATE = "services.create"
+    SERVICES_EDIT = "services.edit"
+    SERVICES_CLOSE = "services.close"
 
     REPORTS_VIEW = "reports.view"
     SETTINGS_VIEW = "settings.view"
@@ -81,6 +93,8 @@ class PermissionCode(StrEnum):
     WORKFLOW_SALES_CREATE = "workflow.sales.create"
     WORKFLOW_SALES_TRANSITION = "workflow.sales.transition"
     WORKFLOW_SALES_TRANSITION_FINANCIAL = "workflow.sales.transition.financial"
+    WORKFLOW_SALES_TRANSITION_LEGAL = "workflow.sales.transition.legal"
+    WORKFLOW_SALES_TRANSITION_DELIVERY = "workflow.sales.transition.delivery"
     WORKFLOW_SALES_CANCEL = "workflow.sales.cancel"
 
     DEALS_VIEW = "deals.view"
@@ -137,12 +151,20 @@ PERMISSION_DEFINITIONS: list[dict[str, str]] = [
     {"code": PermissionCode.PAYMENTS_VIEW, "name": "Ver pagamentos", "module": "payments"},
     {"code": PermissionCode.PAYMENTS_CREATE, "name": "Registar pagamentos", "module": "payments"},
     {"code": PermissionCode.PAYMENTS_UPDATE, "name": "Editar pagamentos", "module": "payments"},
+    {"code": PermissionCode.PAYMENTS_REVERSE, "name": "Estornar pagamentos", "module": "payments"},
     {"code": PermissionCode.RECEIPTS_VIEW, "name": "Ver recibos", "module": "receipts"},
     {"code": PermissionCode.RECEIPTS_CREATE, "name": "Emitir recibos", "module": "receipts"},
     {"code": PermissionCode.RECEIPTS_CANCEL, "name": "Cancelar recibos", "module": "receipts"},
     {"code": PermissionCode.DOCUMENTS_VIEW, "name": "Ver documentos", "module": "documents"},
+    {"code": PermissionCode.DOCUMENTS_CREATE, "name": "Criar documentos comerciais", "module": "documents"},
+    {"code": PermissionCode.DOCUMENTS_EDIT, "name": "Editar documentos comerciais", "module": "documents"},
+    {"code": PermissionCode.DOCUMENTS_ISSUE, "name": "Emitir documentos comerciais", "module": "documents"},
     {"code": PermissionCode.DOCUMENTS_UPLOAD, "name": "Carregar documentos", "module": "documents"},
     {"code": PermissionCode.DOCUMENTS_DELETE, "name": "Eliminar documentos", "module": "documents"},
+    {"code": PermissionCode.SERVICES_VIEW, "name": "Ver servicos pos-venda", "module": "services"},
+    {"code": PermissionCode.SERVICES_CREATE, "name": "Criar servicos pos-venda", "module": "services"},
+    {"code": PermissionCode.SERVICES_EDIT, "name": "Editar servicos pos-venda", "module": "services"},
+    {"code": PermissionCode.SERVICES_CLOSE, "name": "Concluir servicos pos-venda", "module": "services"},
     {"code": PermissionCode.REPORTS_VIEW, "name": "Ver relatorios", "module": "reports"},
     {"code": PermissionCode.SETTINGS_VIEW, "name": "Ver configuracoes", "module": "settings"},
     {"code": PermissionCode.AUDIT_VIEW, "name": "Ver auditoria", "module": "audit"},
@@ -152,6 +174,16 @@ PERMISSION_DEFINITIONS: list[dict[str, str]] = [
     {
         "code": PermissionCode.WORKFLOW_SALES_TRANSITION_FINANCIAL,
         "name": "Transicionar estados financeiros do fluxo",
+        "module": "workflow",
+    },
+    {
+        "code": PermissionCode.WORKFLOW_SALES_TRANSITION_LEGAL,
+        "name": "Transicionar estados juridicos do fluxo",
+        "module": "workflow",
+    },
+    {
+        "code": PermissionCode.WORKFLOW_SALES_TRANSITION_DELIVERY,
+        "name": "Transicionar estados de entrega do fluxo",
         "module": "workflow",
     },
     {"code": PermissionCode.WORKFLOW_SALES_CANCEL, "name": "Cancelar fluxos de venda", "module": "workflow"},
@@ -170,6 +202,11 @@ ROLE_DEFINITIONS: list[dict[str, str]] = [
         "description": "Acesso total ao sistema",
     },
     {
+        "code": RoleCode.DIRETOR,
+        "name": "Diretor",
+        "description": "Supervisao executiva e aprovacoes finais",
+    },
+    {
         "code": RoleCode.GERENTE,
         "name": "Gerente",
         "description": "Gestao operacional e supervisao",
@@ -177,7 +214,17 @@ ROLE_DEFINITIONS: list[dict[str, str]] = [
     {
         "code": RoleCode.COMERCIAL,
         "name": "Comercial",
-        "description": "Gestao comercial de clientes, lotes e contratos",
+        "description": "Gestao comercial de clientes, lotes e negocios",
+    },
+    {
+        "code": RoleCode.FINANCEIRO,
+        "name": "Financeiro",
+        "description": "Gestao de entradas, prestacoes e quitacoes",
+    },
+    {
+        "code": RoleCode.JURIDICO,
+        "name": "Juridico",
+        "description": "Formalizacao de contratos e documentacao legal",
     },
     {
         "code": RoleCode.CAIXA,
@@ -188,6 +235,7 @@ ROLE_DEFINITIONS: list[dict[str, str]] = [
 
 ROLE_PERMISSIONS: dict[RoleCode, list[PermissionCode]] = {
     RoleCode.ADMINISTRADOR: list(PermissionCode),
+    RoleCode.DIRETOR: [],  # preenchido abaixo via GERENTE +
     RoleCode.GERENTE: [
         PermissionCode.DASHBOARD_VIEW,
         PermissionCode.USERS_VIEW,
@@ -227,12 +275,20 @@ ROLE_PERMISSIONS: dict[RoleCode, list[PermissionCode]] = {
         PermissionCode.PAYMENTS_VIEW,
         PermissionCode.PAYMENTS_CREATE,
         PermissionCode.PAYMENTS_UPDATE,
+        PermissionCode.PAYMENTS_REVERSE,
         PermissionCode.RECEIPTS_VIEW,
         PermissionCode.RECEIPTS_CREATE,
         PermissionCode.RECEIPTS_CANCEL,
         PermissionCode.DOCUMENTS_VIEW,
+        PermissionCode.DOCUMENTS_CREATE,
+        PermissionCode.DOCUMENTS_EDIT,
+        PermissionCode.DOCUMENTS_ISSUE,
         PermissionCode.DOCUMENTS_UPLOAD,
         PermissionCode.DOCUMENTS_DELETE,
+        PermissionCode.SERVICES_VIEW,
+        PermissionCode.SERVICES_CREATE,
+        PermissionCode.SERVICES_EDIT,
+        PermissionCode.SERVICES_CLOSE,
         PermissionCode.REPORTS_VIEW,
         PermissionCode.SETTINGS_VIEW,
         PermissionCode.AUDIT_VIEW,
@@ -240,6 +296,8 @@ ROLE_PERMISSIONS: dict[RoleCode, list[PermissionCode]] = {
         PermissionCode.WORKFLOW_SALES_CREATE,
         PermissionCode.WORKFLOW_SALES_TRANSITION,
         PermissionCode.WORKFLOW_SALES_TRANSITION_FINANCIAL,
+        PermissionCode.WORKFLOW_SALES_TRANSITION_LEGAL,
+        PermissionCode.WORKFLOW_SALES_TRANSITION_DELIVERY,
         PermissionCode.WORKFLOW_SALES_CANCEL,
         PermissionCode.DEALS_VIEW,
         PermissionCode.RESERVATIONS_VIEW,
@@ -278,12 +336,16 @@ ROLE_PERMISSIONS: dict[RoleCode, list[PermissionCode]] = {
         PermissionCode.PAYMENTS_CREATE,
         PermissionCode.RECEIPTS_VIEW,
         PermissionCode.DOCUMENTS_VIEW,
+        PermissionCode.DOCUMENTS_CREATE,
+        PermissionCode.DOCUMENTS_EDIT,
         PermissionCode.DOCUMENTS_UPLOAD,
+        PermissionCode.SERVICES_VIEW,
+        PermissionCode.SERVICES_CREATE,
         PermissionCode.REPORTS_VIEW,
         PermissionCode.WORKFLOW_SALES_VIEW,
         PermissionCode.WORKFLOW_SALES_CREATE,
         PermissionCode.WORKFLOW_SALES_TRANSITION,
-        PermissionCode.WORKFLOW_SALES_TRANSITION_FINANCIAL,
+        PermissionCode.WORKFLOW_SALES_TRANSITION_DELIVERY,
         PermissionCode.DEALS_VIEW,
         PermissionCode.RESERVATIONS_VIEW,
         PermissionCode.RESERVATIONS_CREATE,
@@ -299,6 +361,7 @@ ROLE_PERMISSIONS: dict[RoleCode, list[PermissionCode]] = {
         PermissionCode.PAYMENTS_VIEW,
         PermissionCode.PAYMENTS_CREATE,
         PermissionCode.PAYMENTS_UPDATE,
+        PermissionCode.PAYMENTS_REVERSE,
         PermissionCode.RECEIPTS_VIEW,
         PermissionCode.RECEIPTS_CREATE,
         PermissionCode.REPORTS_VIEW,
@@ -306,4 +369,37 @@ ROLE_PERMISSIONS: dict[RoleCode, list[PermissionCode]] = {
         PermissionCode.WORKFLOW_SALES_VIEW,
         PermissionCode.WORKFLOW_SALES_TRANSITION_FINANCIAL,
     ],
+    RoleCode.FINANCEIRO: [
+        PermissionCode.DASHBOARD_VIEW,
+        PermissionCode.CONTRACTS_VIEW,
+        PermissionCode.RECEIVABLES_VIEW,
+        PermissionCode.PAYMENTS_VIEW,
+        PermissionCode.PAYMENTS_CREATE,
+        PermissionCode.PAYMENTS_UPDATE,
+        PermissionCode.PAYMENTS_REVERSE,
+        PermissionCode.RECEIPTS_VIEW,
+        PermissionCode.RECEIPTS_CREATE,
+        PermissionCode.REPORTS_VIEW,
+        PermissionCode.WORKFLOW_SALES_VIEW,
+        PermissionCode.WORKFLOW_SALES_TRANSITION_FINANCIAL,
+    ],
+    RoleCode.JURIDICO: [
+        PermissionCode.DASHBOARD_VIEW,
+        PermissionCode.CONTRACTS_VIEW,
+        PermissionCode.CONTRACTS_UPDATE,
+        PermissionCode.DOCUMENTS_VIEW,
+        PermissionCode.DOCUMENTS_CREATE,
+        PermissionCode.DOCUMENTS_EDIT,
+        PermissionCode.DOCUMENTS_ISSUE,
+        PermissionCode.DOCUMENTS_UPLOAD,
+        PermissionCode.SERVICES_VIEW,
+        PermissionCode.SERVICES_CREATE,
+        PermissionCode.SERVICES_EDIT,
+        PermissionCode.SERVICES_CLOSE,
+        PermissionCode.REPORTS_VIEW,
+        PermissionCode.WORKFLOW_SALES_VIEW,
+        PermissionCode.WORKFLOW_SALES_TRANSITION_DELIVERY,
+    ],
 }
+
+ROLE_PERMISSIONS[RoleCode.DIRETOR] = list(ROLE_PERMISSIONS[RoleCode.GERENTE])

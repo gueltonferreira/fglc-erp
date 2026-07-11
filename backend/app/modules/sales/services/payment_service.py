@@ -2,16 +2,42 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import UUID
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.audit_service import AuditService
-from app.models.real_estate import Payment, Receipt
+from app.models.real_estate import Payment
+from app.models.workflow import WorkflowInstance
+from app.modules.finance.services.financial_engine import FinancialEngine
+from app.modules.finance.services.receivable_service import ReceivableService
 from app.modules.sales.schemas.sale import PaymentRegister
 from app.modules.sales.services.finance_helper import SaleFinanceHelper
+from app.modules.workflow.definitions.sale_lot_states import SaleLotState
 from app.modules.workflow.domain.exceptions import WorkflowRuleViolationError
 
 
 class PaymentService:
+    ALLOWED_WORKFLOW_STATES = frozenset({
+        SaleLotState.RESERVATION,
+        SaleLotState.ENTRADA_RECEBIDA,
+        SaleLotState.CONTRACT_SIGNED,
+        SaleLotState.PAYMENT_PLAN,
+        SaleLotState.IN_PAYMENT,
+    })
+
+    @staticmethod
+    async def _assert_workflow_allows_payment(db: AsyncSession, contract) -> None:
+        if not contract.workflow_instance_id:
+            raise WorkflowRuleViolationError(
+                'Pagamentos só podem ser registados via fluxo de venda associado'
+            )
+        workflow = await db.get(WorkflowInstance, contract.workflow_instance_id)
+        if not workflow or workflow.deleted_at is not None:
+            raise WorkflowRuleViolationError('Negócio associado não encontrado')
+        if workflow.current_state not in PaymentService.ALLOWED_WORKFLOW_STATES:
+            raise WorkflowRuleViolationError(
+                'Pagamentos só podem ser registados nas fases financeiras do negócio'
+            )
+
     @staticmethod
     async def register_payment(
         db: AsyncSession,
@@ -20,69 +46,42 @@ class PaymentService:
         data: PaymentRegister,
         *,
         user_id: UUID | None,
-    ) -> tuple[Payment, Receipt]:
+        skip_workflow_check: bool = False,
+    ) -> tuple[Payment, object]:
         contract = await SaleFinanceHelper.get_contract_with_payments(db, contract_id)
         if not contract:
             raise WorkflowRuleViolationError('Contrato não encontrado')
         if contract.status == 'cancelled':
             raise WorkflowRuleViolationError('Contrato cancelado')
 
-        payment = next((p for p in contract.payments if p.id == payment_id), None)
-        if not payment or payment.deleted_at is not None:
+        if not skip_workflow_check:
+            await PaymentService._assert_workflow_allows_payment(db, contract)
+
+        payment = (
+            await db.execute(
+                select(Payment)
+                .where(
+                    Payment.id == payment_id,
+                    Payment.contract_id == contract_id,
+                    Payment.deleted_at.is_(None),
+                )
+                .with_for_update()
+            )
+        ).scalar_one_or_none()
+        if not payment:
             raise WorkflowRuleViolationError('Prestação não encontrada')
-        if payment.status == 'paid':
-            raise WorkflowRuleViolationError('Prestação já está paga')
-        if payment.status == 'cancelled':
-            raise WorkflowRuleViolationError('Prestação cancelada')
 
-        amount_paid = Decimal(str(data.amount_paid))
-        if amount_paid <= 0:
-            raise WorkflowRuleViolationError('Valor pago deve ser maior que zero')
-        if amount_paid < payment.amount_due:
-            raise WorkflowRuleViolationError('Valor pago inferior ao valor em dívida da prestação')
+        return await FinancialEngine.register_payment(
+            db, contract, payment, data, user_id=user_id
+        )
 
-        now = datetime.now(UTC)
-        payment.amount_paid = amount_paid
-        payment.paid_at = now
-        payment.status = 'paid'
-        payment.payment_method = data.payment_method
-        payment.bank_reference = data.bank_reference
-        if data.notes:
-            payment.notes = data.notes
+    @staticmethod
+    async def is_contract_settled(db: AsyncSession, contract_id: UUID) -> bool:
+        from app.modules.finance.services.calculator import FinanceCalculator
 
-        receipt = Receipt(
-            receipt_number=await SaleFinanceHelper.next_receipt_number(db),
-            payment_id=payment.id,
-            issued_by_id=user_id,
-            issued_at=now,
-            amount=amount_paid,
-            status='issued',
-        )
-        db.add(receipt)
-        await db.flush()
-        await AuditService.log(
-            db,
-            user_id=user_id,
-            action='payment.pay',
-            entity_name='payment',
-            entity_id=payment.id,
-            new_values={
-                'amount_paid': str(amount_paid),
-                'installment_number': payment.installment_number,
-                'contract_id': str(contract_id),
-            },
-        )
-        await AuditService.log(
-            db,
-            user_id=user_id,
-            action='receipt.issue',
-            entity_name='receipt',
-            entity_id=receipt.id,
-            new_values={
-                'receipt_number': receipt.receipt_number,
-                'amount': str(amount_paid),
-                'payment_id': str(payment.id),
-            },
-        )
-        await db.refresh(payment)
-        return payment, receipt
+        contract = await SaleFinanceHelper.get_contract_with_payments(db, contract_id)
+        if not contract:
+            return False
+        if await ReceivableService.has_open_obligations(db, contract_id):
+            return False
+        return FinanceCalculator.is_fully_paid(contract)

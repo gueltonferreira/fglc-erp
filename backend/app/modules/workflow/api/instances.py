@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import require_permission
 from app.core.database import get_db
 from app.core.permissions import PermissionCode
+from app.modules.workflow.api.errors import workflow_http_error
 from app.modules.workflow.definitions.registry import WorkflowDefinitionRegistry
 from app.modules.workflow.domain.exceptions import WorkflowError
 from app.modules.workflow.schemas.workflow import (
@@ -14,13 +15,15 @@ from app.modules.workflow.schemas.workflow import (
     WorkflowDefinitionResponse,
     WorkflowInstanceResponse,
 )
+from app.modules.workflow.definitions.sale_lot_states import SaleLotState
+from app.modules.workflow.infrastructure.persistence import SqlAlchemyWorkflowRepository
 from app.modules.workflow.services.sale_workflow_service import (
     SaleWorkflowService,
     WorkflowQueryService,
 )
-from app.modules.workflow.api.errors import workflow_http_error
 
 router = APIRouter(prefix='/workflow', tags=['Workflow Engine'])
+_repository = SqlAlchemyWorkflowRepository()
 
 
 @router.get('/definitions', response_model=list[str])
@@ -92,6 +95,15 @@ async def transition_workflow_instance(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail='Permissão financeira necessária para esta transição',
             )
+
+    instance = await _repository.get_by_id(db, instance_id)
+    if instance and instance.workflow_type in {'sale_lot', 'sale'}:
+        if payload.to_state != SaleLotState.CANCELLED:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail='Avanços de venda devem ser feitos via /workflow/sales/{id}/advance',
+            )
+
     try:
         return await SaleWorkflowService.transition(
             db,

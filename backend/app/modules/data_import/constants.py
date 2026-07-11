@@ -8,6 +8,8 @@ class LotImportField(StrEnum):
     BLOCK = 'block'
     LOT_NUMBER = 'lot_number'
     LOT_TYPE = 'lot_type'
+    WIDTH = 'width'
+    LENGTH = 'length'
     AREA = 'area'
     PRICE = 'price'
     STATUS = 'status'
@@ -19,6 +21,8 @@ LOT_IMPORT_FIELD_LABELS: dict[str, str] = {
     LotImportField.BLOCK: 'Quadra',
     LotImportField.LOT_NUMBER: 'Número',
     LotImportField.LOT_TYPE: 'Tipo',
+    LotImportField.WIDTH: 'Largura (m)',
+    LotImportField.LENGTH: 'Comprimento (m)',
     LotImportField.AREA: 'Área',
     LotImportField.PRICE: 'Preço Base',
     LotImportField.STATUS: 'Estado',
@@ -32,6 +36,8 @@ LOT_IMPORT_COLUMN_ALIASES: dict[str, list[str]] = {
     LotImportField.BLOCK: ['quadra', 'block', 'bloco', 'q'],
     LotImportField.LOT_NUMBER: ['número', 'numero', 'nº', 'no', 'lot_number', 'lote', 'numero lote'],
     LotImportField.LOT_TYPE: ['tipo', 'type', 'lot_type', 'tipologia'],
+    LotImportField.WIDTH: ['largura', 'width', 'larg', 'frente'],
+    LotImportField.LENGTH: ['comprimento', 'length', 'profundidade', 'depth', 'comp'],
     LotImportField.AREA: ['área', 'area', 'm2', 'm²', 'superficie', 'superfície'],
     LotImportField.PRICE: [
         'preço base',

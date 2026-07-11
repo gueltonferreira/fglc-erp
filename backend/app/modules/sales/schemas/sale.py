@@ -1,23 +1,24 @@
+from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
-from datetime import date, datetime
 
+from app.modules.sales.schemas.finance_inputs import ContractCreate, PaymentRegister
+from app.modules.workflow.schemas.workflow import WorkflowInstanceResponse
 
-class ContractCreate(BaseModel):
-    sale_modality: str = Field(..., pattern='^(cash|installment)$')
-    down_payment: Decimal = Field(default=Decimal('0'), ge=0)
-    installment_count: int = Field(default=1, ge=1, le=6)
-    contract_date: date | None = None
-    notes: str | None = Field(None, max_length=5000)
-
-
-class PaymentRegister(BaseModel):
-    amount_paid: Decimal = Field(..., gt=0)
-    payment_method: str | None = Field(None, max_length=50)
-    bank_reference: str | None = Field(None, max_length=120)
-    notes: str | None = Field(None, max_length=2000)
+__all__ = [
+    'ContractCreate',
+    'PaymentRegister',
+    'PaymentResponse',
+    'ReceiptResponse',
+    'PaymentRegisterResponse',
+    'ContractResponse',
+    'ContractSummaryResponse',
+    'SaleListItem',
+    'SaleListResponse',
+    'SaleDetailResponse',
+]
 
 
 class PaymentResponse(BaseModel):
@@ -27,12 +28,20 @@ class PaymentResponse(BaseModel):
     payment_number: str
     installment_number: int | None
     due_date: date
+    original_amount: Decimal | None = None
     amount_due: Decimal
+    current_balance: Decimal | None = None
     amount_paid: Decimal
+    accrued_interest: Decimal = Decimal('0')
+    penalty_amount: Decimal = Decimal('0')
+    discount_amount: Decimal = Decimal('0')
     status: str
     paid_at: datetime | None
+    liquidated_at: datetime | None = None
     payment_method: str | None
     bank_reference: str | None
+    notes: str | None = None
+    sort_order: int = 0
 
 
 class ReceiptResponse(BaseModel):
@@ -73,10 +82,15 @@ class ContractSummaryResponse(BaseModel):
     total_paid: Decimal
     total_due: Decimal
     balance: Decimal
+    total_penalties: Decimal = Decimal('0')
+    total_interest: Decimal = Decimal('0')
+    total_outstanding: Decimal = Decimal('0')
     is_fully_paid: bool
     down_payment_paid: bool
     payments_count: int
     paid_count: int
+    overdue_count: int = 0
+    open_receivables_count: int = 0
 
 
 class SaleListItem(BaseModel):
@@ -107,6 +121,6 @@ class SaleListResponse(BaseModel):
 
 
 class SaleDetailResponse(BaseModel):
-    workflow: dict
+    workflow: WorkflowInstanceResponse
     contract: ContractResponse | None = None
     summary: ContractSummaryResponse | None = None

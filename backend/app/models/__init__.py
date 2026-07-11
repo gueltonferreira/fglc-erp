@@ -1,9 +1,17 @@
+from app.models.development_map import DevelopmentMap
 from app.models.crm import (
     CommercialAgendaEvent,
     CommercialContact,
     CommercialFollowUp,
     CommercialReminder,
     Lead,
+)
+from app.models.finance import CashSession
+from app.models.finance_receivables import (
+    FinancialEvent,
+    PaymentAllocation,
+    PaymentPlanTemplate,
+    Receivable,
 )
 from app.models.rbac import Role, RolePermission
 from app.models.real_estate import (
@@ -18,6 +26,14 @@ from app.models.real_estate import (
     Receipt,
     Reservation,
     UserPermission,
+)
+from app.models.post_sale import (
+    PostSaleCharge,
+    PostSaleReceipt,
+    PostSaleService,
+    SaleDocumentationAttachment,
+    SaleDocumentationEvent,
+    SaleDocumentationItem,
 )
 from app.models.workflow import (
     WorkflowEventLog,
@@ -34,9 +50,15 @@ __all__ = [
     "CommercialReminder",
     "Lead",
     "AuditLog",
+    "CashSession",
+    "FinancialEvent",
+    "PaymentAllocation",
+    "PaymentPlanTemplate",
+    "Receivable",
     "Client",
     "Contract",
     "Development",
+    "DevelopmentMap",
     "Document",
     "Lot",
     "Payment",
@@ -47,6 +69,12 @@ __all__ = [
     "RolePermission",
     "User",
     "UserPermission",
+    "PostSaleCharge",
+    "PostSaleReceipt",
+    "PostSaleService",
+    "SaleDocumentationAttachment",
+    "SaleDocumentationEvent",
+    "SaleDocumentationItem",
     "WorkflowInstance",
     "WorkflowTransition",
     "WorkflowTransitionDocument",

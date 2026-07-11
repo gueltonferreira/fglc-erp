@@ -16,7 +16,7 @@ class ClientBase(BaseModel):
     address: str | None = Field(default=None, max_length=255)
     city: str | None = Field(default=None, max_length=120)
     province: str | None = Field(default=None, max_length=120)
-    country: str = Field(default='Angola', max_length=120)
+    country: str = Field(default='Moçambique', max_length=120)
     notes: str | None = None
     is_active: bool = True
 

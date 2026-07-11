@@ -15,14 +15,16 @@ from app.modules.contracts.schemas.contract import (
     ContractListItem,
     ContractUpdate,
 )
+from app.modules.finance.services.calculator import FinanceCalculator
 from app.modules.sales.schemas.sale import ContractCreate
 from app.modules.sales.services.finance_helper import SaleFinanceHelper
-from app.modules.workflow.definitions.sale_lot_states import SALE_LOT_TERMINAL_STATES
+from app.modules.workflow.definitions.sale_lot_states import SALE_LOT_TERMINAL_STATES, SaleLotState
 from app.modules.workflow.domain.exceptions import WorkflowNotFoundError, WorkflowRuleViolationError
+from app.modules.workflow.domain.sale_lot_policy import SaleLotPolicy
 
 
 class ContractService:
-    MAX_INSTALLMENTS = 6
+    MAX_INSTALLMENTS = 120
     MIN_INSTALLMENTS = 1
 
     @staticmethod
@@ -35,6 +37,14 @@ class ContractService:
     @staticmethod
     def _quantize(value: Decimal) -> Decimal:
         return value.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+
+    @staticmethod
+    def _active_payments(contract: Contract) -> list[Payment]:
+        return [p for p in contract.payments if p.deleted_at is None]
+
+    @staticmethod
+    def has_installment_schedule(contract: Contract) -> bool:
+        return FinanceCalculator.has_installment_schedule(contract)
 
     @staticmethod
     def generate_payment_plan(
@@ -86,6 +96,8 @@ class ContractService:
             )
         return plan
 
+    ALLOWED_STANDALONE_CONTRACT_STATES = frozenset({SaleLotState.RESERVATION})
+
     @staticmethod
     async def create_for_workflow(
         db: AsyncSession,
@@ -101,6 +113,10 @@ class ContractService:
         existing = await SaleFinanceHelper.get_contract_by_workflow(db, workflow.id)
         if existing:
             raise WorkflowRuleViolationError('Já existe contrato para esta venda')
+        if workflow.current_state not in ContractService.ALLOWED_STANDALONE_CONTRACT_STATES:
+            raise WorkflowRuleViolationError(
+                'Contrato só pode ser criado directamente na fase de Reserva'
+            )
 
         lot = await db.get(Lot, workflow.lot_id)
         if not lot or lot.deleted_at is not None:
@@ -148,16 +164,26 @@ class ContractService:
             contract_date=contract_date,
             sale_modality=data.sale_modality,
         )
-        for item in plan:
+        # Na reserva regista apenas a entrada; prestações são geradas na fase payment_plan.
+        plan_items = plan if data.sale_modality == 'cash' else [plan[0]]
+        for item in plan_items:
+            amount = ContractService._quantize(Decimal(str(item['amount_due'])))
             payment = Payment(
                 contract_id=contract.id,
                 payment_number=await SaleFinanceHelper.next_payment_number(db),
                 installment_number=item['installment_number'],
                 due_date=item['due_date'],
-                amount_due=item['amount_due'],
+                original_amount=amount,
+                amount_due=amount,
+                current_balance=amount,
                 status='pending',
+                sort_order=item.get('sort_order', 0),
+                notes=item.get('notes'),
             )
             db.add(payment)
+            # Garante que o pagamento recém-criado fica visível para a geração
+            # do próximo `payment_number` dentro do mesmo contrato.
+            await db.flush()
 
         await db.flush()
         await db.refresh(contract, attribute_names=['payments'])
@@ -175,6 +201,60 @@ class ContractService:
             },
         )
         return contract
+
+    @staticmethod
+    async def ensure_payment_plan(db: AsyncSession, contract: Contract) -> list[Payment]:
+        """Gera prestações mensais após formalização do contrato. Operação idempotente."""
+        if contract.sale_modality == 'cash':
+            return []
+
+        if ContractService.has_installment_schedule(contract):
+            return []
+
+        plan = ContractService.generate_payment_plan(
+            total_amount=Decimal(str(contract.total_amount)),
+            down_payment=Decimal(str(contract.down_payment)),
+            installment_count=contract.installment_count,
+            contract_date=contract.contract_date,
+            sale_modality=contract.sale_modality,
+        )
+
+        created: list[Payment] = []
+        for item in plan:
+            if item['installment_number'] is None:
+                continue
+            amount = ContractService._quantize(Decimal(str(item['amount_due'])))
+            payment = Payment(
+                contract_id=contract.id,
+                payment_number=await SaleFinanceHelper.next_payment_number(db),
+                installment_number=item['installment_number'],
+                due_date=item['due_date'],
+                original_amount=amount,
+                amount_due=amount,
+                current_balance=amount,
+                status='pending',
+                sort_order=item.get('sort_order', item['installment_number'] or 0),
+            )
+            db.add(payment)
+            await db.flush()
+            created.append(payment)
+
+        if not created:
+            raise WorkflowRuleViolationError('Não foi possível gerar o plano de pagamentos')
+
+        await db.refresh(contract, attribute_names=['payments'])
+        await AuditService.log(
+            db,
+            user_id=None,
+            action='contract.payment_plan',
+            entity_name='contract',
+            entity_id=contract.id,
+            new_values={
+                'installments_created': len(created),
+                'installment_count': contract.installment_count,
+            },
+        )
+        return created
 
     @staticmethod
     async def sign_contract(db: AsyncSession, contract: Contract) -> None:
@@ -404,6 +484,7 @@ class ContractService:
 
     @staticmethod
     async def sign(db: AsyncSession, contract: Contract, *, user_id: UUID | None) -> Contract:
+        SaleLotPolicy.assert_workflow_managed_contract(contract, action='Assinatura')
         if contract.status != 'draft':
             raise WorkflowRuleViolationError('Apenas contratos em rascunho podem ser assinados')
         await ContractService.sign_contract(db, contract)
@@ -419,6 +500,7 @@ class ContractService:
 
     @staticmethod
     async def activate(db: AsyncSession, contract: Contract, *, user_id: UUID | None) -> Contract:
+        SaleLotPolicy.assert_workflow_managed_contract(contract, action='Activação')
         if contract.status not in {'signed', 'draft'}:
             raise WorkflowRuleViolationError(
                 'Contrato deve estar assinado ou em rascunho para activação'
@@ -438,6 +520,7 @@ class ContractService:
 
     @staticmethod
     async def complete(db: AsyncSession, contract: Contract, *, user_id: UUID | None) -> Contract:
+        SaleLotPolicy.assert_workflow_managed_contract(contract, action='Conclusão')
         if contract.status not in {'active', 'signed'}:
             raise WorkflowRuleViolationError(
                 'Contrato deve estar activo ou assinado para conclusão'

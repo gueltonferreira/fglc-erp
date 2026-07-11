@@ -1,5 +1,7 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.core.locale import DEFAULT_COUNTRY, DEFAULT_CURRENCY_CODE, DEFAULT_LOCALE
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
@@ -20,7 +22,14 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = 30
     refresh_token_expire_days: int = 7
 
-    cors_origins: str = "http://localhost:5173,http://localhost:3000"
+    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000"
+
+    default_country: str = DEFAULT_COUNTRY
+    default_currency_code: str = DEFAULT_CURRENCY_CODE
+    default_locale: str = DEFAULT_LOCALE
+
+    upload_dir: str = 'uploads'
+    run_migrations_on_startup: bool = True
 
     @property
     def cors_origins_list(self) -> list[str]:

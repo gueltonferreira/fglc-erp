@@ -1,3 +1,5 @@
+from datetime import date
+from decimal import Decimal
 from uuid import UUID
 
 from sqlalchemy import func, or_, select
@@ -15,6 +17,8 @@ from app.modules.sales.schemas.sale import (
     SaleListItem,
     SaleListResponse,
 )
+from app.modules.finance.services.calculator import FinanceCalculator
+from app.modules.finance.services.receivable_service import ReceivableService
 from app.modules.sales.services.finance_helper import SaleFinanceHelper
 from app.modules.workflow.definitions.registry import WorkflowDefinitionRegistry
 from app.modules.workflow.definitions.sale_lot import SALE_LOT_DEFINITION
@@ -23,6 +27,47 @@ from app.modules.workflow.services.sale_workflow_service import SaleWorkflowServ
 
 
 class SaleService:
+    @staticmethod
+    async def _load_deal_context(
+        db: AsyncSession, instances: list[WorkflowInstance]
+    ) -> tuple[dict[UUID, Client], dict[UUID, Lot], dict[UUID, Development], dict[UUID, Contract]]:
+        client_ids = {i.client_id for i in instances if i.client_id}
+        lot_ids = {i.lot_id for i in instances if i.lot_id}
+        instance_ids = [i.id for i in instances]
+
+        clients: dict[UUID, Client] = {}
+        if client_ids:
+            rows = (await db.execute(select(Client).where(Client.id.in_(client_ids)))).scalars().all()
+            clients = {c.id: c for c in rows}
+
+        lots: dict[UUID, Lot] = {}
+        developments: dict[UUID, Development] = {}
+        if lot_ids:
+            rows = (await db.execute(select(Lot).where(Lot.id.in_(lot_ids)))).scalars().all()
+            lots = {lot.id: lot for lot in rows}
+            dev_ids = {lot.development_id for lot in rows}
+            if dev_ids:
+                dev_rows = (
+                    await db.execute(select(Development).where(Development.id.in_(dev_ids)))
+                ).scalars().all()
+                developments = {d.id: d for d in dev_rows}
+
+        contracts: dict[UUID, Contract] = {}
+        if instance_ids:
+            rows = (
+                await db.execute(
+                    select(Contract)
+                    .options(selectinload(Contract.payments))
+                    .where(
+                        Contract.workflow_instance_id.in_(instance_ids),
+                        Contract.deleted_at.is_(None),
+                    )
+                )
+            ).scalars().all()
+            contracts = {c.workflow_instance_id: c for c in rows if c.workflow_instance_id}
+
+        return clients, lots, developments, contracts
+
     @staticmethod
     async def list_sales(
         db: AsyncSession,
@@ -65,33 +110,17 @@ class SaleService:
         result = await db.execute(query.offset(skip).limit(limit))
         instances = result.scalars().all()
 
+        clients, lots, developments, contracts_by_wf = await SaleService._load_deal_context(
+            db, instances
+        )
+
         items: list[SaleListItem] = []
         definition = WorkflowDefinitionRegistry.get(SALE_LOT_DEFINITION.code)
         for instance in instances:
-            client_name = None
-            lot_number = None
-            development_name = None
-            contract_number = None
-            contract_status = None
-            total_amount = None
-            total_paid = None
-
-            if instance.client_id:
-                client = await db.get(Client, instance.client_id)
-                client_name = client.full_name if client else None
-            if instance.lot_id:
-                lot = await db.get(Lot, instance.lot_id)
-                if lot:
-                    lot_number = lot.lot_number
-                    dev = await db.get(Development, lot.development_id)
-                    development_name = dev.name if dev else None
-
-            contract = await SaleFinanceHelper.get_contract_by_workflow(db, instance.id)
-            if contract:
-                contract_number = contract.contract_number
-                contract_status = contract.status
-                total_amount = contract.total_amount
-                total_paid = SaleFinanceHelper.total_paid(contract)
+            client = clients.get(instance.client_id) if instance.client_id else None
+            lot = lots.get(instance.lot_id) if instance.lot_id else None
+            dev = developments.get(lot.development_id) if lot else None
+            contract = contracts_by_wf.get(instance.id)
 
             items.append(
                 SaleListItem(
@@ -101,15 +130,15 @@ class SaleService:
                     current_state_label=definition.label_for(instance.current_state),
                     lead_id=instance.lead_id,
                     client_id=instance.client_id,
-                    client_name=client_name,
+                    client_name=client.full_name if client else None,
                     lot_id=instance.lot_id,
-                    lot_number=lot_number,
-                    development_name=development_name,
+                    lot_number=lot.lot_number if lot else None,
+                    development_name=dev.name if dev else None,
                     contract_id=contract.id if contract else None,
-                    contract_number=contract_number,
-                    contract_status=contract_status,
-                    total_amount=total_amount,
-                    total_paid=total_paid,
+                    contract_number=contract.contract_number if contract else None,
+                    contract_status=contract.status if contract else None,
+                    total_amount=contract.total_amount if contract else None,
+                    total_paid=SaleFinanceHelper.total_paid(contract) if contract else None,
                     created_at=instance.created_at,
                     updated_at=instance.updated_at,
                 )
@@ -145,15 +174,20 @@ class SaleService:
         active = [p for p in contract.payments if p.deleted_at is None and p.status != 'cancelled']
         total_paid = SaleFinanceHelper.total_paid(contract)
         total_due = sum(p.amount_due for p in active)
+        outstanding = SaleFinanceHelper.total_outstanding(contract)
         return ContractSummaryResponse(
             total_amount=contract.total_amount,
             total_paid=total_paid,
             total_due=total_due,
-            balance=max(contract.total_amount - total_paid, 0),
+            balance=max(outstanding, Decimal('0')),
+            total_penalties=SaleFinanceHelper.total_penalties(contract),
+            total_interest=FinanceCalculator.total_interest(contract),
+            total_outstanding=outstanding,
             is_fully_paid=SaleFinanceHelper.is_fully_paid(contract),
             down_payment_paid=SaleFinanceHelper.is_down_payment_paid(contract),
             payments_count=len(active),
             paid_count=sum(1 for p in active if p.status == 'paid'),
+            overdue_count=FinanceCalculator.overdue_count(contract),
         )
 
     @staticmethod
@@ -162,8 +196,11 @@ class SaleService:
         contract = await SaleFinanceHelper.get_contract_by_workflow(db, workflow_id)
         contract_response = SaleService._contract_to_response(contract) if contract else None
         summary = SaleService._build_summary(contract) if contract else None
+        if contract and summary:
+            open_rcv = await ReceivableService.list_open_for_contract(db, contract.id)
+            summary = summary.model_copy(update={'open_receivables_count': len(open_rcv)})
         return SaleDetailResponse(
-            workflow=workflow.model_dump(),
+            workflow=workflow,
             contract=contract_response,
             summary=summary,
         )

@@ -75,15 +75,21 @@ class Development(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     address: Mapped[str | None] = mapped_column(String(255), nullable=True)
     city: Mapped[str | None] = mapped_column(String(120), nullable=True)
     province: Mapped[str | None] = mapped_column(String(120), nullable=True)
-    country: Mapped[str] = mapped_column(String(120), default="Angola", nullable=False)
+    country: Mapped[str] = mapped_column(String(120), default="Moçambique", nullable=False)
     total_area: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
     status: Mapped[str] = mapped_column(String(30), default="planning", nullable=False)
     start_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     expected_end_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     gis_config: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    finance_config: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
 
     lots: Mapped[list["Lot"]] = relationship("Lot", back_populates="development")
+    development_map: Mapped["DevelopmentMap | None"] = relationship(
+        "DevelopmentMap",
+        back_populates="development",
+        uselist=False,
+    )
 
 
 class Client(Base, UUIDPrimaryKeyMixin, TimestampMixin):
@@ -104,7 +110,7 @@ class Client(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     address: Mapped[str | None] = mapped_column(String(255), nullable=True)
     city: Mapped[str | None] = mapped_column(String(120), nullable=True)
     province: Mapped[str | None] = mapped_column(String(120), nullable=True)
-    country: Mapped[str] = mapped_column(String(120), default="Angola", nullable=False)
+    country: Mapped[str] = mapped_column(String(120), default="Moçambique", nullable=False)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
@@ -128,6 +134,8 @@ class Lot(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     lot_number: Mapped[str] = mapped_column(String(50), nullable=False)
     block: Mapped[str | None] = mapped_column(String(50), nullable=True)
     lot_type: Mapped[str] = mapped_column(String(50), default="residential", nullable=False)
+    width: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
+    length: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
     area: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     price: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     status: Mapped[str] = mapped_column(String(30), default="available", nullable=False)
@@ -247,8 +255,16 @@ class Payment(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     installment_number: Mapped[int | None] = mapped_column(nullable=True)
     due_date: Mapped[date] = mapped_column(Date, nullable=False)
     paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    liquidated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    original_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     amount_due: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    current_balance: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     amount_paid: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=0, nullable=False)
+    accrued_interest: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=0, nullable=False)
+    penalty_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=0, nullable=False)
+    discount_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=0, nullable=False)
+    sort_order: Mapped[int] = mapped_column(default=0, nullable=False)
+    plan_version: Mapped[int] = mapped_column(default=1, nullable=False)
     payment_method: Mapped[str | None] = mapped_column(String(50), nullable=True)
     bank_reference: Mapped[str | None] = mapped_column(String(120), nullable=True)
     status: Mapped[str] = mapped_column(String(30), default="pending", nullable=False)
@@ -256,6 +272,7 @@ class Payment(Base, UUIDPrimaryKeyMixin, TimestampMixin):
 
     contract: Mapped[Contract] = relationship("Contract", back_populates="payments")
     receipts: Mapped[list["Receipt"]] = relationship("Receipt", back_populates="payment")
+    receivables: Mapped[list["Receivable"]] = relationship("Receivable", back_populates="payment")
 
 
 class Receipt(Base, UUIDPrimaryKeyMixin, TimestampMixin):

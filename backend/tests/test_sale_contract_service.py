@@ -2,6 +2,7 @@ from datetime import date
 from decimal import Decimal
 from types import SimpleNamespace
 
+from app.modules.finance.services.calculator import FinanceCalculator
 from app.modules.sales.services.contract_service import ContractService
 from app.modules.sales.services.finance_helper import SaleFinanceHelper
 
@@ -35,16 +36,19 @@ def test_generate_payment_plan_cash():
 
 def test_is_fully_paid_when_all_payments_paid():
     contract = SimpleNamespace(
+        sale_modality='installment',
         total_amount=Decimal('1000'),
         payments=[
             SimpleNamespace(
                 deleted_at=None,
+                installment_number=None,
                 status='paid',
                 amount_due=Decimal('200'),
                 amount_paid=Decimal('200'),
             ),
             SimpleNamespace(
                 deleted_at=None,
+                installment_number=1,
                 status='paid',
                 amount_due=Decimal('800'),
                 amount_paid=Decimal('800'),
@@ -56,16 +60,19 @@ def test_is_fully_paid_when_all_payments_paid():
 
 def test_is_fully_paid_false_when_pending_exists():
     contract = SimpleNamespace(
+        sale_modality='installment',
         total_amount=Decimal('1000'),
         payments=[
             SimpleNamespace(
                 deleted_at=None,
+                installment_number=None,
                 status='paid',
                 amount_due=Decimal('200'),
                 amount_paid=Decimal('200'),
             ),
             SimpleNamespace(
                 deleted_at=None,
+                installment_number=1,
                 status='pending',
                 amount_due=Decimal('800'),
                 amount_paid=Decimal('0'),
@@ -88,3 +95,38 @@ def test_is_down_payment_paid():
         ]
     )
     assert SaleFinanceHelper.is_down_payment_paid(contract) is True
+
+
+def test_has_installment_schedule():
+    contract = SimpleNamespace(
+        sale_modality='installment',
+        payments=[
+            SimpleNamespace(deleted_at=None, installment_number=None, status='paid'),
+            SimpleNamespace(deleted_at=None, installment_number=1, status='pending'),
+        ],
+    )
+    assert ContractService.has_installment_schedule(contract) is True
+
+
+def test_has_installment_schedule_false_when_only_down_payment():
+    contract = SimpleNamespace(
+        sale_modality='installment',
+        payments=[SimpleNamespace(deleted_at=None, installment_number=None, status='paid')],
+    )
+    assert ContractService.has_installment_schedule(contract) is False
+
+
+def test_is_fully_paid_false_when_installment_plan_missing():
+    contract = SimpleNamespace(
+        sale_modality='installment',
+        payments=[
+            SimpleNamespace(
+                deleted_at=None,
+                installment_number=None,
+                status='paid',
+                amount_due=Decimal('100'),
+                amount_paid=Decimal('100'),
+            )
+        ],
+    )
+    assert SaleFinanceHelper.is_fully_paid(contract) is False

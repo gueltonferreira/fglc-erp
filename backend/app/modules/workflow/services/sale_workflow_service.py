@@ -1,11 +1,16 @@
 from decimal import Decimal
 from uuid import UUID
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.audit_service import AuditService
 from app.models.crm import Lead
 from app.models.real_estate import Client, Development, Lot
+from app.services.lot_allocation_service import LotAllocationService
+from app.services.lot_service import LotService
 from app.models.workflow import WorkflowInstance, WorkflowTransition
+from app.modules.workflow.domain.sale_lot_policy import SaleLotPolicy
 from app.modules.workflow.application.workflow_service import (
     StartWorkflowCommand,
     TransitionWorkflowCommand,
@@ -15,14 +20,21 @@ from app.modules.workflow.definitions.registry import WorkflowDefinitionRegistry
 from app.modules.workflow.definitions.sale_lot_states import (
     SALE_LOT_FINANCIAL_STATES,
     SALE_LOT_TERMINAL_STATES,
+    SaleLotState,
 )
-from app.modules.workflow.domain.exceptions import WorkflowNotFoundError
+from app.modules.workflow.integrations.sale_lot import LEAD_STATUS_TO_WORKFLOW
+from app.modules.workflow.domain.exceptions import (
+    WorkflowConflictError,
+    WorkflowNotFoundError,
+    WorkflowRuleViolationError,
+)
 from app.modules.workflow.domain.value_objects import SubjectReference
 from app.modules.workflow.infrastructure.persistence import SqlAlchemyWorkflowRepository
-from app.modules.workflow.integrations.sale_lot import LEAD_STATUS_TO_WORKFLOW
 from app.modules.workflow.schemas.workflow import (
     AllowedTransition,
     AllowedTransitionsResponse,
+    WorkflowAvailableLotItem,
+    WorkflowAvailableLotsResponse,
     WorkflowInstanceResponse,
     WorkflowTransitionResponse,
 )
@@ -32,6 +44,29 @@ _repository = SqlAlchemyWorkflowRepository()
 
 
 class SaleWorkflowService:
+    @staticmethod
+    async def _lot_ids_in_active_workflows(
+        db: AsyncSession, *, exclude_instance_id: UUID | None = None
+    ) -> set[UUID]:
+        return await SaleLotPolicy.lot_ids_in_active_workflows(
+            db, exclude_instance_id=exclude_instance_id
+        )
+
+    @staticmethod
+    async def _assert_lot_linkable(
+        db: AsyncSession,
+        lot: Lot,
+        *,
+        instance_id: UUID | None = None,
+        current_lot_id: UUID | None = None,
+    ) -> None:
+        await SaleLotPolicy.assert_linkable(
+            db,
+            lot,
+            instance_id=instance_id,
+            current_lot_id=current_lot_id,
+        )
+
     @staticmethod
     def _transition_to_response(t: WorkflowTransition) -> WorkflowTransitionResponse:
         return WorkflowTransitionResponse(
@@ -94,8 +129,9 @@ class SaleWorkflowService:
             raise WorkflowNotFoundError('Lead não encontrado')
         if lot_id:
             lot = await db.get(Lot, lot_id)
-            if not lot or lot.deleted_at is not None:
+            if not lot:
                 raise WorkflowNotFoundError('Lote não encontrado')
+            await SaleWorkflowService._assert_lot_linkable(db, lot)
         instance = await _app_service.start_sale_for_lead(db, lead, user_id, lot_id)
         full = await _repository.get_by_id(db, instance.id)
         return await SaleWorkflowService._to_response(full)  # type: ignore[arg-type]
@@ -125,6 +161,7 @@ class SaleWorkflowService:
         client_id: UUID | None = None,
         lot_id: UUID | None = None,
         development_id: UUID | None = None,
+        user_id: UUID | None = None,
     ) -> WorkflowInstanceResponse:
         instance = await _repository.get_by_id(db, instance_id)
         if not instance:
@@ -135,18 +172,33 @@ class SaleWorkflowService:
                 raise WorkflowNotFoundError('Cliente não encontrado')
             instance.client_id = client_id
         if lot_id is not None:
-            lot = await db.get(Lot, lot_id)
-            if not lot or lot.deleted_at is not None:
-                raise WorkflowNotFoundError('Lote não encontrado')
+            lot = await LotAllocationService.lock_lot(db, lot_id)
+            await SaleWorkflowService._assert_lot_linkable(
+                db,
+                lot,
+                instance_id=instance.id,
+                current_lot_id=instance.lot_id,
+            )
             instance.lot_id = lot_id
-            if not instance.development_id:
-                instance.development_id = lot.development_id
+            instance.development_id = lot.development_id
         if development_id is not None:
             dev = await db.get(Development, development_id)
             if not dev or dev.deleted_at is not None:
                 raise WorkflowNotFoundError('Empreendimento não encontrado')
             instance.development_id = development_id
         await db.flush()
+        await AuditService.log(
+            db,
+            user_id=user_id,
+            action='workflow.sale.link',
+            entity_name='workflow_instance',
+            entity_id=instance.id,
+            new_values={
+                'client_id': str(client_id) if client_id else None,
+                'lot_id': str(lot_id) if lot_id else None,
+                'development_id': str(development_id) if development_id else None,
+            },
+        )
         return await SaleWorkflowService._to_response(instance)
 
     @staticmethod
@@ -184,6 +236,88 @@ class SaleWorkflowService:
         return await SaleWorkflowService._to_response(full)  # type: ignore[arg-type]
 
     @staticmethod
+    def _lot_to_available_item(lot: Lot) -> WorkflowAvailableLotItem:
+        return WorkflowAvailableLotItem(
+            id=lot.id,
+            development_id=lot.development_id,
+            lot_number=lot.lot_number,
+            block=lot.block,
+            lot_type=lot.lot_type,
+            width=lot.width,
+            length=lot.length,
+            area=lot.area,
+            price=lot.price,
+            status=lot.status,
+            registry_number=lot.registry_number,
+            development_name=lot.development.name if lot.development else None,
+            development_code=lot.development.code if lot.development else None,
+        )
+
+    @staticmethod
+    async def list_available_lots(
+        db: AsyncSession,
+        instance_id: UUID,
+        *,
+        search: str | None = None,
+        limit: int = 20,
+    ) -> WorkflowAvailableLotsResponse:
+        instance = await _repository.get_by_id(db, instance_id)
+        if not instance:
+            raise WorkflowNotFoundError('Fluxo não encontrado')
+
+        development_id = instance.development_id
+        development_name: str | None = None
+
+        if not development_id and instance.lead_id:
+            lead = await db.get(Lead, instance.lead_id)
+            if lead and lead.deleted_at is None:
+                development_id = lead.development_id
+
+        if development_id:
+            dev = await db.get(Development, development_id)
+            development_name = dev.name if dev else None
+
+        normalized_search = search.strip() if search else None
+        if normalized_search is not None and len(normalized_search) < 2:
+            return WorkflowAvailableLotsResponse(
+                items=[],
+                total=0,
+                development_id=development_id,
+                development_name=development_name,
+                fallback_all_developments=False,
+            )
+
+        page_limit = min(max(limit, 1), 20) if normalized_search else 200
+
+        blocked = await SaleWorkflowService._lot_ids_in_active_workflows(
+            db, exclude_instance_id=instance_id
+        )
+        items, _total = await LotService.list(
+            db,
+            development_id=development_id,
+            status='available',
+            search=normalized_search,
+            limit=page_limit,
+        )
+        selectable = [lot for lot in items if lot.id not in blocked]
+
+        if not normalized_search and instance.lot_id and instance.lot_id not in {lot.id for lot in selectable}:
+            linked_lot = await LotService.get_by_id(db, instance.lot_id)
+            if linked_lot and linked_lot.status == 'available':
+                selectable = [linked_lot, *selectable]
+
+        if normalized_search:
+            selectable = selectable[:page_limit]
+
+        return WorkflowAvailableLotsResponse(
+            items=[SaleWorkflowService._lot_to_available_item(lot) for lot in selectable],
+            total=len(selectable),
+            development_id=development_id,
+            development_name=development_name,
+            fallback_all_developments=False,
+        )
+
+    @staticmethod
     async def get_allowed_transitions(
         db: AsyncSession, instance_id: UUID
     ) -> AllowedTransitionsResponse:
@@ -217,6 +351,13 @@ class SaleWorkflowService:
         instance = await _app_service.ensure_sale_for_lead(db, lead, user_id)
         if instance.current_state == workflow_state:
             return instance
+        from app.modules.workflow.definitions.sale_lot_states import next_state
+
+        expected_next = next_state(instance.current_state)
+        if workflow_state != expected_next and workflow_state != SaleLotState.CANCELLED:
+            raise WorkflowRuleViolationError(
+                'O estado do lead não pode saltar etapas do fluxo. Use a página do negócio.'
+            )
         payload = await _app_service.build_transition_payload(
             to_state=workflow_state,
             observations=lost_reason if workflow_state == 'cancelled' else None,

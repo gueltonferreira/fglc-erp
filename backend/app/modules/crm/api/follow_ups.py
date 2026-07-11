@@ -3,7 +3,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_authenticated_user, require_permission
+from app.api.deps import require_any_permission, require_permission
 from app.core.database import get_db
 from app.core.permissions import PermissionCode
 from app.modules.crm.schemas.follow_up import FollowUpCreate, FollowUpResponse, FollowUpUpdate
@@ -20,7 +20,12 @@ async def list_follow_ups(
     lead_id: UUID | None = None,
     status: str | None = Query(None, max_length=30),
     assigned_to_id: UUID | None = None,
-    _auth=Depends(require_permission(PermissionCode.CRM_FOLLOW_UPS_VIEW)),
+    _auth=Depends(
+        require_any_permission(
+            PermissionCode.CRM_FOLLOW_UPS_VIEW,
+            PermissionCode.CRM_FOLLOW_UPS_MANAGE,
+        )
+    ),
     db: AsyncSession = Depends(get_db),
 ):
     items, total = await FollowUpService.list(

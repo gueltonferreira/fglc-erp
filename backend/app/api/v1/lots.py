@@ -20,6 +20,8 @@ def _to_response(lot) -> LotListResponse:
         lot_number=lot.lot_number,
         block=lot.block,
         lot_type=lot.lot_type,
+        width=lot.width,
+        length=lot.length,
         area=lot.area,
         price=lot.price,
         status=lot.status,
@@ -94,7 +96,10 @@ async def update_lot(
     lot = await LotService.get_by_id(db, lot_id)
     if not lot:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail='Lote não encontrado')
-    lot = await LotService.update(db, lot, payload)
+    try:
+        lot = await LotService.update(db, lot, payload)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
     return _to_response(lot)
 
 
@@ -107,5 +112,8 @@ async def delete_lot(
     lot = await LotService.get_by_id(db, lot_id)
     if not lot:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail='Lote não encontrado')
-    await LotService.soft_delete(db, lot)
+    try:
+        await LotService.soft_delete(db, lot)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
     return MessageResponse(message='Lote eliminado')

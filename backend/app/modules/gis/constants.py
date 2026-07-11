@@ -28,18 +28,18 @@ GIS_STATUS_THEME: dict[str, dict[str, str]] = {
         'fillOpacity': '0.45',
     },
     GisLotStatus.RESERVED: {
-        'stroke': '#d97706',
-        'fill': '#f59e0b',
+        'stroke': '#2563eb',
+        'fill': '#3b82f6',
         'fillOpacity': '0.5',
     },
     GisLotStatus.IN_PAYMENT: {
-        'stroke': '#2563eb',
-        'fill': '#3b82f6',
-        'fillOpacity': '0.45',
+        'stroke': '#ca8a04',
+        'fill': '#eab308',
+        'fillOpacity': '0.5',
     },
     GisLotStatus.SOLD: {
-        'stroke': '#7c3aed',
-        'fill': '#8b5cf6',
+        'stroke': '#dc2626',
+        'fill': '#ef4444',
         'fillOpacity': '0.5',
     },
     GisLotStatus.CANCELLED: {

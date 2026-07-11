@@ -43,7 +43,7 @@ def parse_xlsx(content: bytes) -> tuple[list[str], list[dict[str, Any]]]:
 
 
 def build_template_xlsx() -> bytes:
-    """Gera modelo Excel vazio (apenas cabeçalhos — sem dados fictícios)."""
+    """Gera modelo Excel vazio (apenas cabeçalhos na folha de dados)."""
     wb = Workbook()
     ws = wb.active
     ws.title = 'Lotes'
@@ -52,8 +52,9 @@ def build_template_xlsx() -> bytes:
         cell = ws.cell(row=1, column=col, value=header)
         cell.font = Font(bold=True)
 
-    ws.append([])
-    ws.append(['Instruções: preencha uma linha por lote. Não altere os cabeçalhos.'])
+    instructions = wb.create_sheet('Instruções')
+    instructions['A1'] = 'Preencha uma linha por lote na folha «Lotes».'
+    instructions['A2'] = 'Não altere os cabeçalhos da primeira linha.'
 
     buffer = BytesIO()
     wb.save(buffer)

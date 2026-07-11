@@ -91,6 +91,8 @@ async def export_lots(
             'block': lot.block,
             'lot_number': lot.lot_number,
             'lot_type': TYPE_LABELS.get(lot.lot_type, lot.lot_type),
+            'width': float(lot.width) if lot.width is not None else None,
+            'length': float(lot.length) if lot.length is not None else None,
             'area': float(lot.area),
             'price': float(lot.price),
             'status': STATUS_LABELS.get(lot.status, lot.status),

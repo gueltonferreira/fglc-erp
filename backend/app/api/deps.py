@@ -2,18 +2,20 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from uuid import UUID
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.core.permissions import RoleCode
+from app.core.permissions import PermissionCode, RoleCode
 from app.core.security import decode_token
 from app.models.user import User
 from app.services.permission_service import PermissionService
-from app.services.user_service import UserService
 
 security_scheme = HTTPBearer(auto_error=False)
+
+_AUTH_STATE_KEY = 'authenticated_user'
+_INVALID_TOKEN_VALUES = frozenset({'', 'undefined', 'null'})
 
 
 @dataclass
@@ -23,19 +25,35 @@ class AuthenticatedUser:
     role_code: str | None
 
 
+def _get_cached_auth(request: Request) -> AuthenticatedUser | None:
+    return getattr(request.state, _AUTH_STATE_KEY, None)
+
+
+def _cache_auth(request: Request, auth: AuthenticatedUser) -> AuthenticatedUser:
+    setattr(request.state, _AUTH_STATE_KEY, auth)
+    return auth
+
+
 async def get_current_user(
+    request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(security_scheme),
     db: AsyncSession = Depends(get_db),
 ) -> User:
-    auth = await _resolve_authenticated_user(credentials, db)
+    auth = await get_authenticated_user(request, credentials, db)
     return auth.user
 
 
 async def get_authenticated_user(
+    request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(security_scheme),
     db: AsyncSession = Depends(get_db),
 ) -> AuthenticatedUser:
-    return await _resolve_authenticated_user(credentials, db)
+    cached = _get_cached_auth(request)
+    if cached is not None:
+        return cached
+
+    auth = await _resolve_authenticated_user(credentials, db)
+    return _cache_auth(request, auth)
 
 
 async def _resolve_authenticated_user(
@@ -49,12 +67,21 @@ async def _resolve_authenticated_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
+    token = credentials.credentials.strip()
+    if token in _INVALID_TOKEN_VALUES:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Not authenticated",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
     try:
-        payload = decode_token(credentials.credentials)
-        if payload.get("type") != "access":
+        payload = decode_token(token)
+        token_type = payload.get("type")
+        if token_type != "access":
             raise ValueError("Invalid token type")
-        user_id = UUID(payload["sub"])
-    except (ValueError, KeyError) as exc:
+        user_id = UUID(str(payload["sub"]))
+    except (ValueError, KeyError, TypeError) as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired token",
@@ -84,25 +111,33 @@ async def get_current_superuser(current_user: User = Depends(get_current_user)) 
     return current_user
 
 
-def require_permission(permission_code: str) -> Callable:
+def require_permission(permission_code: str | PermissionCode) -> Callable:
+    required = str(permission_code)
+
     async def permission_checker(
         auth: AuthenticatedUser = Depends(get_authenticated_user),
     ) -> AuthenticatedUser:
-        if permission_code not in auth.permissions:
+        if auth.user.is_superuser:
+            return auth
+        if required not in auth.permissions:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"Permission denied: {permission_code}",
+                detail=f"Permission denied: {required}",
             )
         return auth
 
     return permission_checker
 
 
-def require_any_permission(*permission_codes: str) -> Callable:
+def require_any_permission(*permission_codes: str | PermissionCode) -> Callable:
+    allowed = {str(code) for code in permission_codes}
+
     async def permission_checker(
         auth: AuthenticatedUser = Depends(get_authenticated_user),
     ) -> AuthenticatedUser:
-        if not any(code in auth.permissions for code in permission_codes):
+        if auth.user.is_superuser:
+            return auth
+        if not any(code in auth.permissions for code in allowed):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Permission denied",

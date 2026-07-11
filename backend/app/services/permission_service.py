@@ -4,6 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.core.permissions import PermissionCode
 from app.models.rbac import Role, RolePermission
 from app.models.real_estate import Permission, UserPermission
 from app.models.user import User
@@ -13,10 +14,7 @@ class PermissionService:
     @staticmethod
     async def get_user_permissions(db: AsyncSession, user: User) -> list[str]:
         if user.is_superuser:
-            result = await db.execute(
-                select(Permission.code).where(Permission.is_active.is_(True))
-            )
-            return list(result.scalars().all())
+            return sorted({str(code) for code in PermissionCode})
 
         permission_codes: set[str] = set()
 

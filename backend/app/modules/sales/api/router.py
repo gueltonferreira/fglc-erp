@@ -55,17 +55,12 @@ async def get_sale(
 async def create_sale_contract(
     workflow_id: UUID,
     payload: ContractCreate,
-    auth=Depends(require_permission(PermissionCode.CONTRACTS_CREATE)),
-    db: AsyncSession = Depends(get_db),
+    _auth=Depends(require_permission(PermissionCode.CONTRACTS_CREATE)),
 ):
-    try:
-        workflow = await SaleService.get_workflow_instance(db, workflow_id)
-        contract = await ContractService.create_for_workflow(
-            db, workflow, payload, seller_id=auth.user.id
-        )
-        return SaleService._contract_to_response(contract)
-    except WorkflowError as exc:
-        raise workflow_http_error(exc) from exc
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail='Contrato deve ser criado via avanço do negócio (/workflow/sales/{id}/advance)',
+    )
 
 
 @router.get('/{workflow_id}/contract', response_model=ContractResponse)
@@ -120,6 +115,14 @@ async def register_payment(
     db: AsyncSession = Depends(get_db),
 ):
     try:
+        contract = await SaleFinanceHelper.get_contract_with_payments(db, contract_id)
+        if not contract:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail='Contrato não encontrado')
+        if contract.workflow_instance_id:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail='Pagamentos de negócios devem ser feitos via fluxo do negócio (/workflow/sales/{id}/advance)',
+            )
         payment, receipt = await PaymentService.register_payment(
             db,
             contract_id,

@@ -1,11 +1,12 @@
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.models.real_estate import Contract, Payment, Receipt
+from app.modules.finance.services.calculator import FinanceCalculator
 
 
 class SaleFinanceHelper:
@@ -40,70 +41,97 @@ class SaleFinanceHelper:
 
     @staticmethod
     def total_paid(contract: Contract) -> Decimal:
-        return sum(
-            (p.amount_paid for p in contract.payments if p.deleted_at is None and p.status == 'paid'),
-            Decimal('0'),
-        )
+        return FinanceCalculator.total_paid(contract)
+
+    @staticmethod
+    def total_outstanding(contract: Contract) -> Decimal:
+        return FinanceCalculator.total_outstanding(contract)
+
+    @staticmethod
+    def total_penalties(contract: Contract) -> Decimal:
+        return FinanceCalculator.total_penalties(contract)
 
     @staticmethod
     def is_down_payment_paid(contract: Contract) -> bool:
-        for payment in contract.payments:
-            if payment.deleted_at is not None:
-                continue
-            if payment.installment_number == SaleFinanceHelper.DOWN_PAYMENT_INSTALLMENT:
-                return payment.status == 'paid' and payment.amount_paid >= payment.amount_due
-        return False
+        return FinanceCalculator.is_down_payment_paid(contract)
 
     @staticmethod
     def is_fully_paid(contract: Contract) -> bool:
-        active_payments = [p for p in contract.payments if p.deleted_at is None and p.status != 'cancelled']
-        if not active_payments:
-            return False
-        total_due = sum(p.amount_due for p in active_payments)
-        total_paid = sum(p.amount_paid for p in active_payments if p.status == 'paid')
-        return total_paid >= total_due and all(p.status == 'paid' for p in active_payments)
+        return FinanceCalculator.is_fully_paid(contract)
 
     @staticmethod
     async def next_contract_number(db: AsyncSession) -> str:
         from datetime import UTC, datetime
 
         year = datetime.now(UTC).year
+        await db.execute(text('SELECT pg_advisory_xact_lock(:key)'), {'key': int(f'1{year}')})
         prefix = f'CT-{year}-'
-        count = (
+        regex = f'^CT-{year}-([0-9]+)$'
+        max_seq = (
             await db.execute(
-                select(func.count())
-                .select_from(Contract)
-                .where(Contract.contract_number.like(f'{prefix}%'))
+                text(
+                    """
+                    SELECT COALESCE(
+                        MAX(CAST(regexp_replace(contract_number, :regex, '\\1') AS INTEGER)),
+                        0
+                    )
+                    FROM contracts
+                    WHERE contract_number ~ :regex
+                    """
+                ),
+                {'regex': regex},
             )
         ).scalar_one()
-        return f'{prefix}{count + 1:04d}'
+        return f'{prefix}{(max_seq + 1):04d}'
 
     @staticmethod
     async def next_payment_number(db: AsyncSession) -> str:
         from datetime import UTC, datetime
 
         year = datetime.now(UTC).year
-        prefix = f'PG-{year}-'
-        count = (
+        await db.execute(text('SELECT pg_advisory_xact_lock(:key)'), {'key': int(year)})
+
+        regex = f'^PG-{year}-([0-9]+)$'
+        max_seq = (
             await db.execute(
-                select(func.count())
-                .select_from(Payment)
-                .where(Payment.payment_number.like(f'{prefix}%'))
+                text(
+                    """
+                    SELECT COALESCE(
+                        MAX(CAST(regexp_replace(payment_number, :regex, '\\1') AS INTEGER)),
+                        0
+                    )
+                    FROM payments
+                    WHERE payment_number ~ :regex
+                    """
+                ),
+                {'regex': regex},
             )
         ).scalar_one()
-        return f'{prefix}{count + 1:04d}'
+
+        prefix = f'PG-{year}-'
+        return f'{prefix}{(max_seq + 1):04d}'
 
     @staticmethod
     async def next_receipt_number(db: AsyncSession) -> str:
         from datetime import UTC, datetime
 
         year = datetime.now(UTC).year
-        prefix = f'RC-{year}-'
-        count = (
+        await db.execute(text('SELECT pg_advisory_xact_lock(:key)'), {'key': int(f'2{year}')})
+        regex = f'^RC-{year}-([0-9]+)$'
+        max_seq = (
             await db.execute(
-                select(func.count())
-                .select_from(Receipt)
-                .where(Receipt.receipt_number.like(f'{prefix}%'))
+                text(
+                    """
+                    SELECT COALESCE(
+                        MAX(CAST(regexp_replace(receipt_number, :regex, '\\1') AS INTEGER)),
+                        0
+                    )
+                    FROM receipts
+                    WHERE receipt_number ~ :regex
+                    """
+                ),
+                {'regex': regex},
             )
         ).scalar_one()
-        return f'{prefix}{count + 1:04d}'
+        prefix = f'RC-{year}-'
+        return f'{prefix}{(max_seq + 1):04d}'

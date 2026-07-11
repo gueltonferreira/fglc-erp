@@ -1,10 +1,11 @@
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import String, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.models.real_estate import Lot
+from app.core.lot_format import apply_lot_dimension_defaults
+from app.models.real_estate import Development, Lot
 from app.schemas.lot import LotCreate, LotUpdate
 from app.services.development_service import DevelopmentService
 
@@ -36,10 +37,18 @@ class LotService:
             query = query.where(Lot.status == status)
         if search:
             term = f'%{search.strip()}%'
+            query = query.join(Development, Lot.development_id == Development.id)
             query = query.where(
                 Lot.lot_number.ilike(term)
                 | Lot.block.ilike(term)
                 | Lot.registry_number.ilike(term)
+                | Development.name.ilike(term)
+                | Development.code.ilike(term)
+                | Lot.lot_type.ilike(term)
+                | cast(Lot.area, String).ilike(term)
+                | cast(Lot.width, String).ilike(term)
+                | cast(Lot.length, String).ilike(term)
+                | cast(Lot.price, String).ilike(term)
             )
         count_query = select(func.count()).select_from(query.subquery())
         total = (await db.execute(count_query)).scalar_one()
@@ -61,7 +70,9 @@ class LotService:
         development = await DevelopmentService.get_by_id(db, data.development_id)
         if not development:
             raise ValueError('Development not found')
-        lot = Lot(**data.model_dump())
+        payload = apply_lot_dimension_defaults(data.model_dump())
+        payload['status'] = 'available'
+        lot = Lot(**payload)
         db.add(lot)
         await db.flush()
         await db.refresh(lot, attribute_names=['development'])
@@ -69,7 +80,13 @@ class LotService:
 
     @staticmethod
     async def update(db: AsyncSession, lot: Lot, data: LotUpdate) -> Lot:
-        for field, value in data.model_dump(exclude_unset=True).items():
+        updates = apply_lot_dimension_defaults(data.model_dump(exclude_unset=True))
+        if 'status' in updates and updates['status'] != lot.status:
+            if lot.status in ('reserved', 'in_payment', 'sold'):
+                raise ValueError(
+                    'O estado do lote só pode ser alterado pelo fluxo de venda'
+                )
+        for field, value in updates.items():
             setattr(lot, field, value)
         await db.flush()
         await db.refresh(lot, attribute_names=['development'])
@@ -77,6 +94,10 @@ class LotService:
 
     @staticmethod
     async def soft_delete(db: AsyncSession, lot: Lot) -> None:
+        if lot.status != 'available':
+            raise ValueError(
+                'Não é possível eliminar lote reservado, em pagamento ou vendido'
+            )
         lot.soft_delete()
         await db.flush()
 

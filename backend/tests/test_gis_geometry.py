@@ -11,7 +11,7 @@ def test_normalize_polygon_computes_centroid():
     ring = [[0, 0], [100, 0], [100, 50], [0, 50], [0, 0]]
     result = normalize_polygon(ring)
     assert result['centroid'] == [50.0, 25.0]
-    assert result['bounds']['max_x'] == 100
+    assert result['bounds']['maxX'] == 100
 
 
 def test_parse_geojson_polygon():
