@@ -10,7 +10,7 @@ RC1 release process, checklists, and deployment.
 
 ### Pre-release
 
-- [ ] All RC1 phases 1–4 marked **PASS** in `docs/04_ROADMAP.md`
+- [ ] All RC1 phases 1–5 marked **PASS** in `docs/04_ROADMAP.md`
 - [ ] `pytest backend/tests/` green
 - [ ] `scripts/rc1_lot_sale_gate.sh` PASS
 - [ ] `scripts/finance_task_workflow_gate.py` 10/10 PASS
@@ -135,6 +135,14 @@ cd backend
 cd backend
 PYTHONPATH=. python scripts/finance_task_workflow_gate.py
 # 10/10 PASS
+```
+
+### Installment payments gate (Phase 5)
+
+```bash
+cd backend
+PYTHONPATH=. python scripts/installment_payments_gate.py
+# 12/12 PASS
 ```
 
 ### Full business validation
@@ -274,15 +282,17 @@ Header: `X-Tenant-Slug: fglc`
 ## Release gate summary
 
 ```text
-Phase 1–4 PASS
+Phase 1–5 PASS
     ↓
 pytest green
     ↓
 rc1_lot_sale_gate.sh PASS
     ↓
+installment_payments_gate.py PASS
+    ↓
 startup_validation PASS (on boot)
     ↓
-Phase 5–10 complete
+Phase 6–10 complete
     ↓
 GO LIVE
 ```

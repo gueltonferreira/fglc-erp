@@ -19,13 +19,15 @@ Business workflow tests, gate scripts, and validation status.
 | 3 Installment Payments | `tests/test_finance_module.py` | **PASS** |
 | 4 Penalties | `test_penalty_calculation` in `test_financial_engine.py` | **PASS** |
 | 4 Penalties | `test_amount_owed_with_penalty` | **PASS** |
-| 5 Financial Reports | Dashboard validation | **TODO** |
-| 6 Backup & Restore | Procedure + test restore | **TODO** |
-| 7 UAT | `scripts/fglc_customer_module_walk.py` | **TODO** |
-| 7 UAT | `scripts/fglc_business_validation.py` | **TODO** |
-| 8 Deployment | `tests/test_startup_validation.py` | **PASS** |
-| 8 Deployment | Migrations 001–033 | **PASS** |
-| 9 Blockers | `tests/test_e2e_safety.py` | **PASS** |
+| 5 Installment Payments | `scripts/installment_payments_gate.py` (12 steps) | **PASS** |
+| 5 Installment Payments | `tests/test_installment_payments_e2e.py` | **PASS** |
+| 6 Financial Reports | Dashboard validation | **TODO** |
+| 7 Backup & Restore | Procedure + test restore | **TODO** |
+| 8 UAT | `scripts/fglc_customer_module_walk.py` | **TODO** |
+| 8 UAT | `scripts/fglc_business_validation.py` | **TODO** |
+| 9 Deployment | `tests/test_startup_validation.py` | **PASS** |
+| 9 Deployment | Migrations 001–033 | **PASS** |
+| 9 Deployment | `tests/test_e2e_safety.py` | **PASS** |
 | 10 GO LIVE | Production checklist (`docs/05_RELEASE.md`) | **TODO** |
 
 ---
@@ -37,6 +39,7 @@ Business workflow tests, gate scripts, and validation status.
 | `rc1_lot_sale_gate.sh` | Health + OpenAPI + full E2E | `./scripts/rc1_lot_sale_gate.sh` |
 | `fglc_lot_sale_e2e.py` | 36-step lot sale API workflow | `PYTHONPATH=. python scripts/fglc_lot_sale_e2e.py` |
 | `finance_task_workflow_gate.py` | Sales → Cashier handoff (10 steps) | `PYTHONPATH=. python scripts/finance_task_workflow_gate.py` |
+| `installment_payments_gate.py` | Phase 5 — partial/full installments → paid_off | `PYTHONPATH=. python scripts/installment_payments_gate.py` |
 | `fglc_business_validation.py` | All production workflows via HTTP | `PYTHONPATH=. python scripts/fglc_business_validation.py` |
 | `fglc_customer_module_walk.py` | Per-module UI/API walk | `PYTHONPATH=. python scripts/fglc_customer_module_walk.py` |
 | `fglc_production_audit.py` | Production audit sweep | `PYTHONPATH=. python scripts/fglc_production_audit.py` |
@@ -55,6 +58,7 @@ Environment: `LOT_SALE_API_BASE` (default `http://127.0.0.1:8000`), header `X-Te
 |-----------|--------|--------|
 | `test_sales_cashier_handoff.py` | Finance task create/confirm, RBAC, entrada due_date | **PASS** |
 | `test_sale_cancellation_e2e.py` | Full cancel rollback | **PASS** |
+| `test_installment_payments_e2e.py` | Phase 5 — partial/full installments, RBAC, paid_off | **PASS** |
 | `test_sale_payment_plan_flow.py` | Installment plan generation + payment | **PASS** |
 | `test_sale_lot_dual_paths.py` | Partial vs full_cash paths | **PASS** |
 | `test_sale_lot_link_flow.py` | Lot linking to workflow | **PASS** |
@@ -152,7 +156,16 @@ Environment: `LOT_SALE_API_BASE` (default `http://127.0.0.1:8000`), header `X-Te
 - [ ] Contract `cancelled`, lot `available`
 - [ ] Dashboard excludes cancelled sale
 
-### RBAC (Phase 7)
+### Installment Payments (Phase 5)
+
+- [ ] Payment plan generated (1–6 installments)
+- [ ] Comercial cannot register installment payment (422)
+- [ ] Caixa registers partial then full installment
+- [ ] Receipt issued per payment
+- [ ] Workflow reaches `paid_off`
+- [ ] Dashboard KPIs updated
+
+### RBAC (Phase 8)
 
 - [ ] Comercial cannot `POST /payments`
 - [ ] Caixa cannot `POST /workflow/sales/{id}/advance`

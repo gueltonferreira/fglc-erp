@@ -16,11 +16,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Numbered docs (`
 | 2 | Sale Cancellation | **PASS** |
 | 3 | Installment Payments | **PASS** |
 | 4 | Late Installments / Penalties | **PASS** |
-| 5 | Financial Reports | Pending |
-| 6 | Backup & Restore | Pending |
-| 7 | UAT (all roles) | Pending |
-| 8 | RC1 Deployment Validation | Pending |
-| 9 | Production Blockers | Pending |
+| 5 | Installment Payments (production E2E) | **PASS** |
+| 6 | Financial Reports | Pending |
+| 7 | Backup & Restore | Pending |
+| 8 | UAT (all roles) | Pending |
+| 9 | RC1 Deployment Validation | Pending |
 | 10 | GO LIVE | Pending |
 
 ### Added (RC1)
@@ -37,6 +37,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Numbered docs (`
 - **Company configuration** (migration 027).
 - **Notifications** (migration 032) — in-app dispatcher.
 - Gate scripts: `fglc_lot_sale_e2e.py`, `finance_task_workflow_gate.py`, `rc1_lot_sale_gate.sh`.
+
+### Added (RC1 Phase 5)
+
+- **`installment_payments_gate.py`** — 12-step production gate for installment payments.
+- **`test_installment_payments_e2e.py`** — partial payment, Caixa RBAC, paid_off regression.
 
 ### Fixed (RC1)
 

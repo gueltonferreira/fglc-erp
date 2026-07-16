@@ -12,16 +12,16 @@ See also: `docs/00_PROJECT_VISION.md`, `docs/CHANGELOG.md`.
 |-------|------|--------|------|
 | **1** | Lot Sale (complete workflow) | **PASS** | `fglc_lot_sale_e2e.py` 36/36, `finance_task_workflow_gate.py` 10/10 |
 | **2** | Sale Cancellation | **PASS** | `test_sale_cancellation_e2e.py` |
-| **3** | Installment Payments | **PASS** | `test_sale_payment_plan_flow.py`, `test_financial_engine.py` |
+| **3** | Installment Module (unit tests) | **PASS** | `test_sale_payment_plan_flow.py`, `test_financial_engine.py` |
 | **4** | Late Installments / Penalties | **PASS** | `test_penalty_calculation`, `test_amount_owed_with_penalty` |
-| **5** | Financial Reports | **Pending** | Dashboard + finance report validation |
-| **6** | Backup & Restore | **Pending** | DB backup/restore procedure |
-| **7** | UAT (all roles) | **Pending** | Comercial, Caixa, Gerente, Admin walkthrough |
-| **8** | RC1 Deployment Validation | **Pending** | Migrations, startup validation, smoke tests |
-| **9** | Production Blockers | **Pending** | Blocker sweep, security review |
+| **5** | Installment Payments (production E2E) | **PASS** | `installment_payments_gate.py` 12/12, `test_installment_payments_e2e.py` |
+| **6** | Financial Reports | **Pending** | Dashboard + finance report validation |
+| **7** | Backup & Restore | **Pending** | DB backup/restore procedure |
+| **8** | UAT (all roles) | **Pending** | Comercial, Caixa, Gerente, Admin walkthrough |
+| **9** | RC1 Deployment Validation | **Pending** | Migrations, startup validation, smoke tests, blocker sweep |
 | **10** | GO LIVE | **Pending** | Production checklist, operator docs |
 
-**Current focus:** Phase 5.
+**Current focus:** Phase 6.
 
 ---
 
@@ -45,7 +45,7 @@ Delivered:
 - Converted reservation cancellation on sale cancel.
 - Dashboard excludes cancelled contracts from KPIs.
 
-### Phase 3 — Installment Payments ✓ PASS
+### Phase 3 — Installment Module (unit tests) ✓ PASS
 
 Delivered:
 
@@ -62,7 +62,21 @@ Delivered:
 - Allocation order: penalty → interest → principal.
 - `FinanceCalculator.amount_owed()` includes penalty.
 
-### Phase 5 — Financial Reports (Pending)
+### Phase 5 — Installment Payments ✓ PASS
+
+Delivered:
+
+- Payment plan generation (1–6 installments) through `in_payment`.
+- Partial and full installment payments by Caixa.
+- Comercial blocked from registering installment payments (RBAC).
+- Receipt issued per payment (entrada + installments).
+- Workflow advances to `paid_off` when fully paid.
+- Dashboard and finance KPIs update after payments.
+- Audit trail for every payment registration.
+
+Gate: `scripts/installment_payments_gate.py` (12 steps).
+
+### Phase 6 — Financial Reports (Pending)
 
 Scope:
 
@@ -70,7 +84,7 @@ Scope:
 - Finance dashboard (`modules/finance/services/dashboard_service.py`).
 - Verify KPI accuracy after payments, cancellations, reversals.
 
-### Phase 6 — Backup & Restore (Pending)
+### Phase 7 — Backup & Restore (Pending)
 
 Scope:
 
@@ -78,7 +92,7 @@ Scope:
 - Restore validation on staging.
 - Document RPO/RTO targets.
 
-### Phase 7 — UAT (Pending)
+### Phase 8 — UAT (Pending)
 
 Roles to validate:
 
@@ -91,23 +105,15 @@ Roles to validate:
 
 Script: `scripts/fglc_customer_module_walk.py`, `scripts/fglc_business_validation.py`.
 
-### Phase 8 — RC1 Deployment Validation (Pending)
+### Phase 9 — RC1 Deployment Validation (Pending)
 
 Scope:
 
 - All migrations 001–033 apply cleanly.
 - Startup validation suite (9 checks) passes.
-- `rc1_lot_sale_gate.sh` PASS.
+- `rc1_lot_sale_gate.sh` and `installment_payments_gate.py` PASS.
 - Health + OpenAPI surface verified.
-
-### Phase 9 — Production Blockers (Pending)
-
-Scope:
-
-- `SECRET_KEY` not default in production.
-- CORS origins configured.
-- No open critical bugs.
-- `test_startup_validation.py` PASS.
+- `SECRET_KEY` not default in production; CORS configured; no open critical bugs.
 
 ### Phase 10 — GO LIVE (Pending)
 
