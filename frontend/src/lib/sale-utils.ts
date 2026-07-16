@@ -1,34 +1,75 @@
+import { formatMetical } from '@/lib/locale'
+import {
+  PARTIAL_PATH,
+  type SalePaymentPath,
+  workflowStepsForPath,
+} from '@/lib/workflow-path'
 import { SALE_WORKFLOW_STATE_LABELS, type SaleWorkflowState } from '@/types/workflow'
 import { cn } from '@/lib/utils'
 
-const MAIN_PATH: SaleWorkflowState[] = [
-  'lead',
-  'qualified',
-  'visit_scheduled',
-  'reservation',
-  'entrada_recebida',
-  'contract_signed',
-  'in_payment',
-  'paid_off',
-  'lot_delivered',
-  'duat_issued',
-  'completed',
-]
+const MAIN_PATH: SaleWorkflowState[] = [...PARTIAL_PATH]
 
-export function getSaleStepIndex(state: string): number {
+/** Estados legados ainda presentes em dados antigos */
+const LEGACY_STATE_INDEX: Record<string, number> = {
+  qualified: 2,
+}
+
+export function getSaleStepIndex(state: string, paymentPath: SalePaymentPath = 'partial'): number {
   if (state === 'cancelled') return -1
-  const index = MAIN_PATH.indexOf(state as SaleWorkflowState)
-  return index >= 0 ? index : 0
+  const path = workflowStepsForPath(paymentPath)
+  const index = path.indexOf(state)
+  if (index >= 0) return index
+  const legacyIndex = MAIN_PATH.indexOf(state as SaleWorkflowState)
+  if (legacyIndex >= 0) return legacyIndex
+  return LEGACY_STATE_INDEX[state] ?? 0
 }
 
 export function formatSaleState(state: string): string {
   return SALE_WORKFLOW_STATE_LABELS[state as SaleWorkflowState] ?? state
 }
 
-export function paymentLabel(installmentNumber: number | null): string {
-  if (installmentNumber === 0) return 'Entrada'
-  if (installmentNumber === null) return 'Pagamento'
+export function isDownPayment(installmentNumber: number | null | undefined): boolean {
+  return installmentNumber === null || installmentNumber === undefined || installmentNumber === 0
+}
+
+export function paymentLabel(installmentNumber: number | null | undefined): string {
+  if (isDownPayment(installmentNumber)) return 'Entrada'
   return `Prestação ${installmentNumber}`
+}
+
+const PAYMENT_STATUS_LABELS: Record<string, string> = {
+  pending: 'Pendente',
+  partial: 'Parcial',
+  overdue: 'Vencida',
+  renegotiated: 'Renegociada',
+  paid: 'Liquidada',
+  cancelled: 'Cancelada',
+  refunded: 'Estornada',
+}
+
+export function paymentStatusLabel(status: string): string {
+  return PAYMENT_STATUS_LABELS[status] ?? status
+}
+
+function paymentAmountOwed(payment: {
+  amount_due: string
+  amount_paid: string
+  current_balance?: string
+  penalty_amount?: string
+  accrued_interest?: string
+  discount_amount?: string
+}): number {
+  if (payment.current_balance != null) return Number(payment.current_balance)
+  const due = Number(payment.amount_due)
+  const paid = Number(payment.amount_paid)
+  const penalty = Number(payment.penalty_amount ?? 0)
+  const interest = Number(payment.accrued_interest ?? 0)
+  const discount = Number(payment.discount_amount ?? 0)
+  return Math.max(due + penalty + interest - discount - paid, 0)
+}
+
+export function formatPaymentOwed(payment: Parameters<typeof paymentAmountOwed>[0]): string {
+  return formatMoney(paymentAmountOwed(payment))
 }
 
 export function stepTone(
@@ -49,32 +90,21 @@ export const stepToneClass: Record<ReturnType<typeof stepTone>, string> = {
   cancelled: 'bg-destructive/15 text-destructive',
 }
 
-export function canCreateContract(state: string): boolean {
-  return ['reservation', 'entrada_recebida'].includes(state)
-}
-
-export function compactSteps() {
-  return MAIN_PATH.map((state) => ({
+export function compactSteps(paymentPath: SalePaymentPath = 'partial') {
+  return workflowStepsForPath(paymentPath).map((state) => ({
     state,
-    label: SALE_WORKFLOW_STATE_LABELS[state],
+    label: SALE_WORKFLOW_STATE_LABELS[state as SaleWorkflowState] ?? state,
   }))
 }
 
-export function progressPercent(state: string): number {
-  const index = getSaleStepIndex(state)
+export function progressPercent(state: string, paymentPath: SalePaymentPath = 'partial'): number {
+  const index = getSaleStepIndex(state, paymentPath)
   if (index < 0) return 0
-  return Math.round(((index + 1) / MAIN_PATH.length) * 100)
+  return Math.round(((index + 1) / workflowStepsForPath(paymentPath).length) * 100)
 }
 
 export function formatMoney(value: string | number | null | undefined): string {
-  if (value === null || value === undefined || value === '') return '—'
-  const num = typeof value === 'string' ? Number(value) : value
-  if (Number.isNaN(num)) return '—'
-  return new Intl.NumberFormat('pt-PT', {
-    style: 'currency',
-    currency: 'AOA',
-    maximumFractionDigits: 0,
-  }).format(num)
+  return formatMetical(value)
 }
 
 export { cn }

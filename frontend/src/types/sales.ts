@@ -7,12 +7,46 @@ export interface Payment {
   payment_number: string
   installment_number: number | null
   due_date: string
+  original_amount?: string
   amount_due: string
+  current_balance?: string
   amount_paid: string
+  accrued_interest?: string
+  penalty_amount?: string
+  discount_amount?: string
   status: string
   paid_at: string | null
+  liquidated_at?: string | null
   payment_method: string | null
   bank_reference: string | null
+  notes?: string | null
+  sort_order?: number
+}
+
+export interface Receivable {
+  id: string
+  reference_number: string
+  contract_id: string
+  payment_id: string
+  principal_balance: string
+  interest_balance: string
+  penalty_balance: string
+  discount_amount: string
+  total_balance: string
+  due_date: string
+  origin: string
+  status: string
+  days_overdue: number
+  payment_number?: string | null
+  installment_number?: number | null
+}
+
+export interface PlanItem {
+  installment_number: number | null
+  due_date: string
+  amount_due: number
+  notes?: string | null
+  sort_order?: number
 }
 
 export interface Receipt {
@@ -44,10 +78,15 @@ export interface ContractSummary {
   total_paid: string
   total_due: string
   balance: string
+  total_penalties?: string
+  total_interest?: string
+  total_outstanding?: string
   is_fully_paid: boolean
   down_payment_paid: boolean
   payments_count: number
   paid_count: number
+  overdue_count?: number
+  open_receivables_count?: number
 }
 
 export interface SaleListItem {

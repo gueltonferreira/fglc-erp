@@ -1,30 +1,36 @@
 from contextlib import asynccontextmanager
+import logging
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1.router import api_router
 from app.core.config import settings
-from app.core.schema_sync import ensure_database_ready
+from app.platform.boot import bootstrap_platform
+from app.platform.tenancy.middleware import TenantContextMiddleware
+
+logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    await ensure_database_ready()
+    await bootstrap_platform(app)
     yield
 
 
 def create_app() -> FastAPI:
     app = FastAPI(
         title=settings.app_name,
-        description="Sistema ERP profissional FGLC",
+        description="Zentra Platform — multi-tenant real-estate ERP",
         version="1.0.0",
         lifespan=lifespan,
-        docs_url="/api/docs",
-        redoc_url="/api/redoc",
-        openapi_url="/api/openapi.json",
+        docs_url="/docs",
+        redoc_url="/redoc",
+        openapi_url="/openapi.json",
     )
 
+    # Tenant middleware outermost after CORS so every request has isolation context.
+    app.add_middleware(TenantContextMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins_list,
@@ -38,7 +44,16 @@ def create_app() -> FastAPI:
 
     @app.get("/health", tags=["Health"])
     async def health_check() -> dict[str, str]:
-        return {"status": "healthy", "app": settings.app_name}
+        from app.platform.tenancy.context import get_tenant_context
+
+        ctx = get_tenant_context()
+        return {
+            "status": "healthy",
+            "app": settings.app_name,
+            "platform": "zentra",
+            "client": settings.client_id,
+            "tenant": ctx.slug if ctx else settings.default_tenant_slug,
+        }
 
     return app
 

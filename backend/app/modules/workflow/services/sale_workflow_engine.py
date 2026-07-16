@@ -59,11 +59,28 @@ class SaleWorkflowEngine:
       return PermissionCode.WORKFLOW_SALES_TRANSITION
 
   @staticmethod
+  def _required_permission_for_advance(
+      state: str,
+      *,
+      payload: WorkflowAdvanceRequest | None = None,
+      payload_kind: str | None = None,
+  ) -> PermissionCode:
+      """Operações financeiras exigem permissão financeira mesmo em fases comerciais."""
+      if payload is not None and payload.payment is not None:
+          return PermissionCode.WORKFLOW_SALES_TRANSITION_FINANCIAL
+      if payload_kind in {'contract_payment', 'payment', 'finance_confirm'}:
+          return PermissionCode.WORKFLOW_SALES_TRANSITION_FINANCIAL
+      # Contract-only handoff is a commercial action (creates Finance Task for Caixa).
+      if payload_kind in {'contract_handoff', 'finance_handoff'}:
+          return PermissionCode.WORKFLOW_SALES_TRANSITION
+      return SaleWorkflowEngine.required_permission_for_state(state)
+
+  @staticmethod
   def _payload_kind(state: str) -> str | None:
       if state == SaleLotState.QUALIFIED:
           return 'lot'
       if state == SaleLotState.RESERVATION:
-          return 'contract_payment'
+          return 'finance_handoff'
       if state in {SaleLotState.ENTRADA_RECEBIDA, SaleLotState.IN_PAYMENT}:
           return 'payment'
       return None
@@ -75,6 +92,8 @@ class SaleWorkflowEngine:
       *,
       user_permissions: set[str],
   ) -> WorkflowCommandResponse:
+      from app.modules.finance_tasks.services import FinanceTaskService
+
       instance = await _repository.get_by_id(db, instance_id)
       if not instance:
           raise WorkflowNotFoundError('Negócio não encontrado')
@@ -83,6 +102,14 @@ class SaleWorkflowEngine:
       definition = WorkflowDefinitionRegistry.get(instance.workflow_type)
       contract = await SaleFinanceHelper.get_contract_by_workflow(db, instance.id)
       payment_path = resolve_payment_path(instance, contract)
+      pending_task = None
+      finance_task_payload = None
+      if current == SaleLotState.RESERVATION:
+          pending_task = await FinanceTaskService.get_pending_for_workflow(db, instance.id)
+          if pending_task:
+              finance_task_payload = (
+                  await FinanceTaskService.to_response(db, pending_task)
+              ).model_dump(mode='json')
 
       if current in SALE_LOT_TERMINAL_STATES:
           return WorkflowCommandResponse(
@@ -97,23 +124,55 @@ class SaleWorkflowEngine:
           )
 
       nxt = next_state_for_path(current, payment_path)
-      permission = SaleWorkflowEngine.required_permission_for_state(current)
+      if current == SaleLotState.RESERVATION:
+          if pending_task:
+              payload_kind = 'finance_handoff'
+          elif not contract:
+              payload_kind = 'contract_handoff'
+          else:
+              payload_kind = 'finance_handoff'
+          # Ready only after Caixa confirms payment (down payment / full cash).
+          ready = False
+          if contract:
+              if is_full_cash_path(payment_path):
+                  ready = SaleFinanceHelper.is_fully_paid(contract)
+              else:
+                  ready = SaleFinanceHelper.is_down_payment_paid(contract)
+          if ready and not pending_task:
+              payload_kind = None
+      else:
+          payload_kind = SaleWorkflowEngine._payload_kind(current)
+
+      permission = SaleWorkflowEngine._required_permission_for_advance(
+          current, payload_kind=payload_kind
+      )
       blockers = await SaleWorkflowEngine._collect_blockers(db, instance, payment_path=payment_path)
+      if current == SaleLotState.RESERVATION and pending_task:
+          blockers = [
+              *blockers,
+              f'Aguardando Caixa — tarefa {pending_task.task_code}',
+          ]
 
       can_advance = (
           nxt is not None
           and permission.value in user_permissions
           and not blockers
+          and payload_kind is None
       )
 
       action_label = ADVANCE_ACTION_LABELS.get(current, 'Avançar')
       if current == SaleLotState.RESERVATION:
-          if contract and contract.sale_modality == 'cash':
-              action_label = RESERVATION_ACTION_LABELS[PAYMENT_PATH_FULL_CASH]
-          elif payment_path == PAYMENT_PATH_FULL_CASH:
-              action_label = RESERVATION_ACTION_LABELS[PAYMENT_PATH_FULL_CASH]
+          if pending_task:
+              action_label = 'Aguardando confirmação do Caixa'
+          elif not contract:
+              action_label = 'Definir contrato e gerar código Caixa'
           else:
-              action_label = RESERVATION_ACTION_LABELS[PAYMENT_PATH_PARTIAL]
+              action_label = 'Gerar código para o Caixa'
+          if can_advance:
+              if contract and contract.sale_modality == 'cash':
+                  action_label = RESERVATION_ACTION_LABELS[PAYMENT_PATH_FULL_CASH]
+              else:
+                  action_label = 'Avançar'
 
       return WorkflowCommandResponse(
           workflow_id=instance.id,
@@ -121,10 +180,11 @@ class SaleWorkflowEngine:
           current_state_label=definition.label_for(current),
           action_label=action_label,
           can_advance=can_advance,
-          requires_payload=SaleWorkflowEngine._payload_kind(current),
+          requires_payload=payload_kind,
           blockers=blockers,
           next_state=nxt,
           required_permission=permission.value,
+          finance_task=finance_task_payload,
       )
 
   @staticmethod
@@ -195,9 +255,19 @@ class SaleWorkflowEngine:
       if current in SALE_LOT_TERMINAL_STATES:
           raise WorkflowRuleViolationError('Negócio em estado terminal')
 
-      permission = SaleWorkflowEngine.required_permission_for_state(current)
+      permission = SaleWorkflowEngine._required_permission_for_advance(current, payload=payload)
       if permission.value not in user_permissions:
           raise WorkflowRuleViolationError('Sem permissão para esta operação')
+
+      # Entrada at Reserva must go through Finance Task confirm (Caixa), not Sales payment form.
+      if (
+          current == SaleLotState.RESERVATION
+          and payload.payment is not None
+          and PermissionCode.FINANCE_TASKS_CONFIRM.value not in user_permissions
+      ):
+          raise WorkflowRuleViolationError(
+              'O pagamento da entrada deve ser confirmado pelo Caixa via tarefa financeira'
+          )
 
       operations: list[str] = []
       if current == SaleLotState.QUALIFIED and payload.lot_id and not instance.lot_id:

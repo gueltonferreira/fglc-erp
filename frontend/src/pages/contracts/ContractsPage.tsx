@@ -26,7 +26,9 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { notify } from '@/lib/notify'
+import { formatDate } from '@/lib/locale'
 import { formatMoney } from '@/lib/sale-utils'
+import { invalidateGisMapQueries } from '@/modules/gis/hooks/useDevelopmentMap'
 import { contractService } from '@/services/contracts'
 import { reservationService } from '@/services/reservations'
 import { salesService } from '@/services/sales'
@@ -90,6 +92,7 @@ export function ContractsPage() {
     onSuccess: (contract) => {
       queryClient.invalidateQueries({ queryKey: ['contracts'] })
       queryClient.invalidateQueries({ queryKey: ['sales'] })
+      invalidateGisMapQueries(queryClient)
       notify.success('Contrato criado')
       setDialogOpen(false)
       setSourceId('')
@@ -172,7 +175,7 @@ export function ContractsPage() {
       {
         key: 'date',
         header: 'Data',
-        cell: (row) => new Date(row.contract_date).toLocaleDateString('pt-PT'),
+        cell: (row) => formatDate(row.contract_date),
       },
     ],
     [],

@@ -1,15 +1,17 @@
 import { ArrowRight, GitBranch } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
-import { SALE_WORKFLOW_STATE_LABELS, type WorkflowInstance } from '@/types/workflow'
+import { SALE_WORKFLOW_STATE_LABELS, type WorkflowTransition } from '@/types/workflow'
+import { formatDateTime } from '@/lib/locale'
 import { cn } from '@/lib/utils'
 
-interface WorkflowTimelineProps {
-  workflow: WorkflowInstance
+export interface WorkflowTimelineProps {
+  /** Histórico de transições do negócio (campo `transitions` de WorkflowInstance). */
+  transitions: WorkflowTransition[]
   className?: string
 }
 
-export function WorkflowTimeline({ workflow, className }: WorkflowTimelineProps) {
-  const history = workflow.transitions.filter((t) => t.from_state !== t.to_state)
+export function WorkflowTimeline({ transitions, className }: WorkflowTimelineProps) {
+  const history = transitions.filter((t) => t.from_state !== t.to_state)
 
   if (history.length === 0) {
     return (
@@ -34,7 +36,7 @@ export function WorkflowTimeline({ workflow, className }: WorkflowTimelineProps)
             </Badge>
           </div>
           <p className="mt-1 text-xs text-muted-foreground">
-            {new Date(t.transitioned_at).toLocaleString('pt-PT')}
+            {formatDateTime(t.transitioned_at)}
             {t.user_name ? ` · ${t.user_name}` : ''}
           </p>
           {t.observations && <p className="mt-0.5 text-xs text-muted-foreground">{t.observations}</p>}
@@ -54,7 +56,7 @@ export function WorkflowStateBadge({ state, label, className }: WorkflowStateBad
   const variant =
     state === 'cancelled'
       ? 'destructive'
-      : state === 'completed' || state === 'duat_issued'
+      : state === 'completed' || state === 'documentation'
         ? 'success'
         : 'secondary'
 

@@ -1,4 +1,21 @@
-export type RoleCode = 'administrador' | 'gerente' | 'comercial' | 'caixa'
+export type RoleCode =
+  | 'administrador'
+  | 'diretor'
+  | 'gerente'
+  | 'comercial'
+  | 'financeiro'
+  | 'juridico'
+  | 'caixa'
+  | string
+
+export interface Permission {
+  id: string
+  code: string
+  name: string
+  description: string | null
+  module: string
+  is_active: boolean
+}
 
 export interface Role {
   id: string
@@ -6,19 +23,30 @@ export interface Role {
   name: string
   description: string | null
   is_active: boolean
+  is_system: boolean
   created_at: string
   updated_at: string
+}
+
+export interface RoleDetail extends Role {
+  permissions: Permission[]
 }
 
 export interface User {
   id: string
   email: string
   full_name: string
+  phone: string | null
+  department: string | null
+  position: string | null
   is_active: boolean
   is_superuser: boolean
   role_id: string | null
   role: Role | null
   permissions: string[]
+  must_change_password: boolean
+  last_login_at: string | null
+  locked_until: string | null
   created_at: string
   updated_at: string
 }
@@ -29,6 +57,7 @@ export interface AuthTokens {
   token_type: string
   role: RoleCode | null
   permissions: string[]
+  must_change_password: boolean
 }
 
 export interface LoginCredentials {
@@ -36,10 +65,25 @@ export interface LoginCredentials {
   password: string
 }
 
-export const ROLE_LABELS: Record<RoleCode, string> = {
+export interface ChangePasswordInput {
+  current_password: string
+  new_password: string
+}
+
+export interface UserProfileInput {
+  full_name?: string
+  phone?: string | null
+  department?: string | null
+  position?: string | null
+}
+
+export const ROLE_LABELS: Record<string, string> = {
   administrador: 'Administrador',
+  diretor: 'Diretor',
   gerente: 'Gerente',
   comercial: 'Comercial',
+  financeiro: 'Financeiro',
+  juridico: 'Jurídico',
   caixa: 'Caixa',
 }
 
@@ -53,6 +97,13 @@ export const PERMISSIONS = {
   DEVELOPMENTS_CREATE: 'developments.create',
   DEVELOPMENTS_UPDATE: 'developments.update',
   DEVELOPMENTS_DELETE: 'developments.delete',
+  DEVELOPMENTS_APPROVE: 'developments.approve',
+  PLATFORM_TENANTS_MANAGE: 'platform.tenants.manage',
+  PLATFORM_ORGANIZATIONS_MANAGE: 'platform.organizations.manage',
+  PLATFORM_WORKSPACES_MANAGE: 'platform.workspaces.manage',
+  PLATFORM_LICENSING_MANAGE: 'platform.licensing.manage',
+  PLATFORM_BRANDING_OWN: 'platform.branding.own',
+  PLATFORM_LIMITS_BYPASS: 'platform.limits.bypass',
   CLIENTS_VIEW: 'clients.view',
   CLIENTS_CREATE: 'clients.create',
   CLIENTS_UPDATE: 'clients.update',
@@ -85,14 +136,23 @@ export const PERMISSIONS = {
   PAYMENTS_CREATE: 'payments.create',
   RECEIPTS_VIEW: 'receipts.view',
   DOCUMENTS_VIEW: 'documents.view',
+  DOCUMENTS_CREATE: 'documents.create',
+  DOCUMENTS_EDIT: 'documents.edit',
+  DOCUMENTS_ISSUE: 'documents.issue',
+  SERVICES_VIEW: 'services.view',
+  SERVICES_CREATE: 'services.create',
+  SERVICES_EDIT: 'services.edit',
+  SERVICES_CLOSE: 'services.close',
   REPORTS_VIEW: 'reports.view',
   SETTINGS_VIEW: 'settings.view',
+  SETTINGS_MANAGE: 'settings.manage',
   AUDIT_VIEW: 'audit.view',
   ROLES_MANAGE: 'roles.manage',
   WORKFLOW_SALES_VIEW: 'workflow.sales.view',
   WORKFLOW_SALES_CREATE: 'workflow.sales.create',
   WORKFLOW_SALES_TRANSITION: 'workflow.sales.transition',
   WORKFLOW_SALES_TRANSITION_FINANCIAL: 'workflow.sales.transition.financial',
+  WORKFLOW_SALES_TRANSITION_DELIVERY: 'workflow.sales.transition.delivery',
   WORKFLOW_SALES_CANCEL: 'workflow.sales.cancel',
   DEALS_VIEW: 'deals.view',
   RESERVATIONS_VIEW: 'reservations.view',
@@ -100,4 +160,12 @@ export const PERMISSIONS = {
   RESERVATIONS_CANCEL: 'reservations.cancel',
   DATA_IMPORT_VIEW: 'data_import.view',
   DATA_IMPORT_EXECUTE: 'data_import.execute',
+  APPROVALS_VIEW: 'approvals.view',
+  APPROVALS_DECIDE: 'approvals.decide',
+  APPROVALS_MANAGE: 'approvals.manage',
+  APPROVALS_REQUEST: 'approvals.request',
+  NOTIFICATIONS_VIEW: 'notifications.view',
+  FINANCE_TASKS_VIEW: 'finance_tasks.view',
+  FINANCE_TASKS_CREATE: 'finance_tasks.create',
+  FINANCE_TASKS_CONFIRM: 'finance_tasks.confirm',
 } as const

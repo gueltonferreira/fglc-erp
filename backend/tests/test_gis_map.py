@@ -265,7 +265,85 @@ async def test_dossier_includes_lead_reservation_and_balance():
         await db.rollback()
 
 
+@pytest.mark.asyncio
+async def test_map_includes_wgs84_bounds():
+    async with AsyncSessionLocal() as db:
+        development = Development(
+            code=f'T-{uuid4().hex[:6]}',
+            name='GIS WGS84 Map',
+            country='Moçambique',
+            gis_config={'crs': 'EPSG:32737'},
+        )
+        db.add(development)
+        await db.flush()
+
+        lot = Lot(
+            development_id=development.id,
+            lot_number='001',
+            block='Q01',
+            lot_type='residential',
+            area=Decimal('1200'),
+            price=Decimal('1000000'),
+            status='available',
+            registry_number='VC-Q01-001',
+            coordinates={
+                'geometry': {
+                    'type': 'Polygon',
+                    'coordinates': [
+                        [
+                            [455500, 7116500],
+                            [455530, 7116500],
+                            [455530, 7116540],
+                            [455500, 7116540],
+                            [455500, 7116500],
+                        ]
+                    ],
+                },
+                'centroid': [455515, 7116520],
+            },
+        )
+        db.add(lot)
+        await db.flush()
+
+        map_data = await GisLotService.get_map(db, development.id)
+        assert map_data.bounds_wgs84 is not None
+        assert map_data.map_center is not None
+        assert len(map_data.lots) == 1
+        assert map_data.lots[0].polygon_wgs84 is not None
+        assert map_data.lots[0].centroid_wgs84 is not None
+
+        await db.rollback()
+
+
 def test_utm_to_wgs84_conversion():
     lat, lon = utm_to_wgs84(455515.0, 7116520.0)
     assert -90 <= lat <= 90
     assert -180 <= lon <= 180
+
+
+def test_ring_to_wgs84_from_utm():
+    from app.modules.gis.services.geometry import ring_to_wgs84
+
+    ring = [
+        [455500, 7116500],
+        [455530, 7116500],
+        [455530, 7116540],
+        [455500, 7116540],
+        [455500, 7116500],
+    ]
+    wgs84 = ring_to_wgs84(ring, {'crs': 'EPSG:32737'})
+    assert len(wgs84) == 5
+    assert all(-180 <= p[0] <= 180 and -90 <= p[1] <= 90 for p in wgs84)
+
+
+def test_ring_to_wgs84_from_planar_with_origin():
+    from app.modules.gis.services.geometry import ring_to_wgs84
+
+    ring = [[0, 0], [30, 0], [30, 40], [0, 40], [0, 0]]
+    gis_config = {
+        'crs': 'EPSG:32737',
+        'origin_utm': [455335.496, 7116713.946],
+    }
+    wgs84 = ring_to_wgs84(ring, gis_config)
+    assert len(wgs84) == 5
+    assert all(-180 <= p[0] <= 180 and -90 <= p[1] <= 90 for p in wgs84)

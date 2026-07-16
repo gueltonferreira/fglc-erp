@@ -28,6 +28,7 @@ services:
       - .env
     environment:
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-fglc}:${POSTGRES_PASSWORD:-fglc_secret}@db:5432/${POSTGRES_DB:-fglc_erp}
+      CORS_ORIGINS: http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000
     volumes:
       - ./backend:/app
       - ./uploads:/app/uploads
@@ -37,9 +38,7 @@ services:
       db:
         condition: service_healthy
     command: >
-      sh -c "alembic upgrade head &&
-             python -m app.scripts.seed_rbac &&
-             python -m app.scripts.seed_demo &&
+      sh -c "SEED_DEMO=false scripts/entrypoint.sh
              uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
 
   frontend:
@@ -50,6 +49,10 @@ services:
     restart: unless-stopped
     env_file:
       - .env
+    environment:
+      VITE_API_URL: /api/v1
+      VITE_PROXY_TARGET: http://backend:8000
+      VITE_GOOGLE_MAPS_API_KEY: ${VITE_GOOGLE_MAPS_API_KEY:-}
     volumes:
       - ./frontend:/app
       - /app/node_modules

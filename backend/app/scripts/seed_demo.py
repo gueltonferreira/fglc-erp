@@ -224,11 +224,19 @@ def _make_transitions(
 
 async def seed_demo() -> None:
     async with AsyncSessionLocal() as db:
+        from sqlalchemy import or_
+
         existing = await db.execute(
-            select(Development).where(Development.code == DEV_CODE)
+            select(Development).where(
+                Development.deleted_at.is_(None),
+                or_(Development.code == DEV_CODE, Development.name.ilike(DEV_NAME)),
+            )
         )
         if existing.scalar_one_or_none() is not None:
-            print(f"Seed de demonstração já aplicado (empreendimento {DEV_CODE}). Nada a fazer.")
+            print(
+                f"Seed de demonstração ignorado — empreendimento de produção "
+                f"({DEV_NAME}) já existe. Use apenas dados oficiais."
+            )
             return
 
         users = await _load_users(db)
@@ -240,6 +248,9 @@ async def seed_demo() -> None:
         now = _now()
 
         # 1) Empreendimento --------------------------------------------------
+        from app.services.development_service import DevelopmentService
+
+        await DevelopmentService.enable_system_create(db)
         development = Development(
             code=DEV_CODE,
             name=DEV_NAME,
@@ -266,6 +277,11 @@ async def seed_demo() -> None:
             "bounds": _overall_bounds(lots),
             "unit": "m",
             "grid": True,
+            "crs": "EPSG:32737",
+            "zone": 37,
+            "southern": True,
+            "origin_utm": [455335.496, 7116713.946],
+            "anchor": {"lat": -25.969, "lng": 32.589},
         }
         from app.models.development_map import DevelopmentMap
 

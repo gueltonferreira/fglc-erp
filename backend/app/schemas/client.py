@@ -5,7 +5,6 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 
 class ClientBase(BaseModel):
-    client_number: str = Field(min_length=2, max_length=50)
     full_name: str = Field(min_length=2, max_length=255)
     document_type: str | None = Field(default=None, max_length=50)
     document_number: str | None = Field(default=None, max_length=100)
@@ -22,7 +21,7 @@ class ClientBase(BaseModel):
 
 
 class ClientCreate(ClientBase):
-    pass
+    client_number: str | None = Field(default=None, min_length=2, max_length=50)
 
 
 class ClientUpdate(BaseModel):
@@ -45,6 +44,7 @@ class ClientUpdate(BaseModel):
 class ClientResponse(ClientBase):
     model_config = ConfigDict(from_attributes=True)
 
+    client_number: str
     id: UUID
     created_at: datetime
     updated_at: datetime

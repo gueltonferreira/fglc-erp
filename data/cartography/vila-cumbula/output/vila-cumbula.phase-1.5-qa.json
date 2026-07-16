@@ -1,0 +1,41 @@
+{
+  "phase": "1.5",
+  "development": "Vila Cumbula",
+  "generated_at": "2026-07-11T14:20:00+00:00",
+  "route": "/cartography/vila-cumbula/validate",
+  "validations": [
+    "Página temporária de validação criada em /cartography/vila-cumbula/validate (requer permissão map:view, sem lot_id).",
+    "Sobreposição raster PDF + SVG vectorial com transformação georreferenciada (georef.json → matrix inversa).",
+    "Controlo de transparência vectorial (0–100%).",
+    "Toggle independente por camada: limites, ruas, lotes, áreas irregulares.",
+    "Zoom (roda + botões) e pan (arrastar) implementados.",
+    "Clique em célula de lote: destaque + recorte da numeração da planta original (validação visual).",
+    "1089 células clicáveis exportadas a partir da segmentação Fase 1.",
+    "Assets servidos estaticamente em frontend/public/cartography/vila-cumbula/."
+  ],
+  "inconsistencies": [
+    "1089 células detectadas vs. ~759 lotes do inventário — segmentação inclui sub-regiões e exclui talhões irregulares; revisão manual necessária.",
+    "Numeração apresentada como recorte raster (sem OCR) — adequado para validação visual, não para texto pesquisável.",
+    "SVG vectorial (196k segmentos) pode ser pesado em dispositivos modestos — aceitável para ferramenta interna temporária.",
+    "Aprovação final da geometria depende de revisão humana na página de validação."
+  ],
+  "files_created": [
+    "data/cartography/vila-cumbula/scripts/export_validation_assets.py",
+    "data/cartography/vila-cumbula/output/vila-cumbula.lot-cells.json",
+    "data/cartography/vila-cumbula/output/vila-cumbula.validation-manifest.json",
+    "frontend/public/cartography/vila-cumbula/manifest.json",
+    "frontend/public/cartography/vila-cumbula/lot-cells.json",
+    "frontend/public/cartography/vila-cumbula/raster.png",
+    "frontend/public/cartography/vila-cumbula/planta.svg",
+    "frontend/public/cartography/vila-cumbula/georef.json",
+    "frontend/public/cartography/vila-cumbula/source.pdf",
+    "frontend/src/types/cartography.ts",
+    "frontend/src/types/cartography.test.ts",
+    "frontend/src/components/cartography/CartographyValidationViewer.tsx",
+    "frontend/src/components/cartography/CartographyValidationViewer.test.tsx",
+    "frontend/src/pages/cartography/VilaCumbulaValidationPage.tsx"
+  ],
+  "ready_for_phase_2": false,
+  "ready_for_human_validation": true,
+  "note": "A geometria só deve ser considerada aprovada para Fase 2 após revisão cartográfica completa na página de validação."
+}

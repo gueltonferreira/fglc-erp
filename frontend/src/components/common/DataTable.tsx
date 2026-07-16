@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Inbox } from 'lucide-react'
+import { EmptyState } from '@/components/common/EmptyState'
 import {
   Table,
   TableBody,
@@ -27,6 +28,7 @@ interface DataTableProps<T> {
   skeletonRows?: number
   emptyTitle?: string
   emptyDescription?: string
+  emptyAction?: ReactNode
   onRowClick?: (row: T) => void
   className?: string
 }
@@ -63,13 +65,15 @@ export function DataTable<T>({
   skeletonRows = 5,
   emptyTitle = 'Sem registos',
   emptyDescription = 'Ainda não existem dados para apresentar.',
+  emptyAction,
   onRowClick,
   className,
 }: DataTableProps<T>) {
   return (
-    <div className={cn('rounded-xl border bg-card', className)}>
+    <div className={cn('overflow-hidden rounded-xl border bg-card shadow-sm', className)}>
+      <div className="scrollbar-thin overflow-x-auto">
       <Table>
-        <TableHeader>
+        <TableHeader className="sticky top-0 z-10 bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/80">
           <TableRow className="hover:bg-transparent">
             {columns.map((column) => (
               <TableHead key={column.key} className={cn(alignClass[column.align ?? 'left'], column.className)}>
@@ -91,14 +95,13 @@ export function DataTable<T>({
             ))
           ) : data.length === 0 ? (
             <TableRow className="hover:bg-transparent">
-              <TableCell colSpan={columns.length} className="py-16">
-                <div className="flex flex-col items-center justify-center gap-2 text-center">
-                  <span className="flex h-12 w-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
-                    <Inbox className="h-6 w-6" />
-                  </span>
-                  <p className="text-sm font-medium text-foreground">{emptyTitle}</p>
-                  <p className="max-w-xs text-xs text-muted-foreground">{emptyDescription}</p>
-                </div>
+              <TableCell colSpan={columns.length} className="p-0">
+                <EmptyState
+                  icon={Inbox}
+                  title={emptyTitle}
+                  description={emptyDescription}
+                  action={emptyAction}
+                />
               </TableCell>
             </TableRow>
           ) : (
@@ -106,7 +109,7 @@ export function DataTable<T>({
               <TableRow
                 key={resolveRowId(row, index, getRowId)}
                 onClick={onRowClick ? () => onRowClick(row) : undefined}
-                className={onRowClick ? 'cursor-pointer' : undefined}
+                className={onRowClick ? 'cursor-pointer transition-colors hover:bg-muted/50' : undefined}
               >
                 {columns.map((column) => (
                   <TableCell key={column.key} className={cn(alignClass[column.align ?? 'left'], column.className)}>
@@ -118,6 +121,7 @@ export function DataTable<T>({
           )}
         </TableBody>
       </Table>
+      </div>
     </div>
   )
 }

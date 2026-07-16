@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import func, select, text
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -58,66 +58,39 @@ class PostSaleServiceManager:
 
     @staticmethod
     async def _next_reference(db: AsyncSession) -> str:
-        year = datetime.now(UTC).year
-        await db.execute(text('SELECT pg_advisory_xact_lock(:key)'), {'key': int(f'9{year}')})
-        regex = f'^SV-{year}-([0-9]+)$'
-        max_seq = (
-            await db.execute(
-                text(
-                    """
-                    SELECT COALESCE(
-                        MAX(CAST(regexp_replace(reference_number, :regex, '\\1') AS INTEGER)), 0
-                    )
-                    FROM post_sale_services
-                    WHERE reference_number ~ :regex
-                    """
-                ),
-                {'regex': regex},
-            )
-        ).scalar_one()
-        return f'SV-{year}-{(max_seq + 1):04d}'
+        from app.core.sequence import allocate_yearly_code
+
+        return await allocate_yearly_code(
+            db,
+            table='post_sale_services',
+            column='reference_number',
+            code_prefix='SV',
+            lock_namespace=9,
+        )
 
     @staticmethod
     async def _next_charge_number(db: AsyncSession) -> str:
-        year = datetime.now(UTC).year
-        await db.execute(text('SELECT pg_advisory_xact_lock(:key)'), {'key': int(f'8{year}')})
-        regex = f'^CB-{year}-([0-9]+)$'
-        max_seq = (
-            await db.execute(
-                text(
-                    """
-                    SELECT COALESCE(
-                        MAX(CAST(regexp_replace(charge_number, :regex, '\\1') AS INTEGER)), 0
-                    )
-                    FROM post_sale_charges
-                    WHERE charge_number ~ :regex
-                    """
-                ),
-                {'regex': regex},
-            )
-        ).scalar_one()
-        return f'CB-{year}-{(max_seq + 1):04d}'
+        from app.core.sequence import allocate_yearly_code
+
+        return await allocate_yearly_code(
+            db,
+            table='post_sale_charges',
+            column='charge_number',
+            code_prefix='CB',
+            lock_namespace=8,
+        )
 
     @staticmethod
     async def _next_receipt_number(db: AsyncSession) -> str:
-        year = datetime.now(UTC).year
-        await db.execute(text('SELECT pg_advisory_xact_lock(:key)'), {'key': int(f'7{year}')})
-        regex = f'^RS-{year}-([0-9]+)$'
-        max_seq = (
-            await db.execute(
-                text(
-                    """
-                    SELECT COALESCE(
-                        MAX(CAST(regexp_replace(receipt_number, :regex, '\\1') AS INTEGER)), 0
-                    )
-                    FROM post_sale_receipts
-                    WHERE receipt_number ~ :regex
-                    """
-                ),
-                {'regex': regex},
-            )
-        ).scalar_one()
-        return f'RS-{year}-{(max_seq + 1):04d}'
+        from app.core.sequence import allocate_yearly_code
+
+        return await allocate_yearly_code(
+            db,
+            table='post_sale_receipts',
+            column='receipt_number',
+            code_prefix='RS',
+            lock_namespace=7,
+        )
 
     @staticmethod
     async def _get_service(db: AsyncSession, service_id: UUID) -> PostSaleService:
@@ -221,6 +194,7 @@ class PostSaleServiceManager:
         limit: int = 50,
         status: str | None = None,
         service_type: str | None = None,
+        owner_id: UUID | None = None,
     ) -> tuple[list[PostSaleServiceResponse], int]:
         query = (
             select(PostSaleService)
@@ -232,6 +206,13 @@ class PostSaleServiceManager:
             query = query.where(PostSaleService.status == status)
         if service_type:
             query = query.where(PostSaleService.service_type == service_type)
+        if owner_id:
+            query = query.where(
+                or_(
+                    PostSaleService.created_by_id == owner_id,
+                    PostSaleService.responsible_id == owner_id,
+                )
+            )
         total = (await db.execute(select(func.count()).select_from(query.subquery()))).scalar_one()
         rows = (await db.execute(query.offset(skip).limit(limit))).scalars().all()
         return [PostSaleServiceManager._to_response(s) for s in rows], total
@@ -327,11 +308,23 @@ class PostSaleServiceManager:
         return PostSaleServiceManager._to_response(service)
 
     @staticmethod
-    async def dashboard_counts(db: AsyncSession) -> dict[str, int | Decimal]:
+    async def dashboard_counts(
+        db: AsyncSession,
+        *,
+        owner_id: UUID | None = None,
+    ) -> dict[str, int | Decimal]:
+        filters = [PostSaleService.deleted_at.is_(None)]
+        if owner_id:
+            filters.append(
+                or_(
+                    PostSaleService.created_by_id == owner_id,
+                    PostSaleService.responsible_id == owner_id,
+                )
+            )
         pending = (
             await db.execute(
                 select(func.count()).select_from(PostSaleService).where(
-                    PostSaleService.deleted_at.is_(None),
+                    *filters,
                     PostSaleService.status.in_(('requested', 'pending_payment', 'in_progress')),
                 )
             )
@@ -339,20 +332,32 @@ class PostSaleServiceManager:
         duat_active = (
             await db.execute(
                 select(func.count()).select_from(PostSaleService).where(
-                    PostSaleService.deleted_at.is_(None),
+                    *filters,
                     PostSaleService.service_type == 'duat',
                     PostSaleService.status.in_(('requested', 'pending_payment', 'in_progress')),
                 )
             )
         ).scalar_one()
-        revenue = (
-            await db.execute(
-                select(func.coalesce(func.sum(PostSaleReceipt.amount), 0)).where(
+        receipt_q = select(func.coalesce(func.sum(PostSaleReceipt.amount), 0)).where(
+            PostSaleReceipt.deleted_at.is_(None),
+            PostSaleReceipt.status == 'issued',
+        )
+        if owner_id:
+            receipt_q = (
+                select(func.coalesce(func.sum(PostSaleReceipt.amount), 0))
+                .select_from(PostSaleReceipt)
+                .join(PostSaleCharge, PostSaleCharge.id == PostSaleReceipt.charge_id)
+                .join(PostSaleService, PostSaleService.id == PostSaleCharge.service_id)
+                .where(
                     PostSaleReceipt.deleted_at.is_(None),
                     PostSaleReceipt.status == 'issued',
+                    or_(
+                        PostSaleService.created_by_id == owner_id,
+                        PostSaleService.responsible_id == owner_id,
+                    ),
                 )
             )
-        ).scalar_one()
+        revenue = (await db.execute(receipt_q)).scalar_one()
         return {
             'pending_services_count': pending,
             'duat_in_progress_count': duat_active,

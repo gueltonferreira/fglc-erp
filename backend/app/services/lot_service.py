@@ -35,6 +35,35 @@ class LotService:
             query = query.where(Lot.development_id == development_id)
         if status:
             query = query.where(Lot.status == status)
+            if status == 'available':
+                from app.modules.workflow.definitions.sale_lot_states import SaleLotState
+                from app.modules.workflow.domain.sale_lot_policy import SaleLotPolicy
+                from app.models.workflow import WorkflowInstance
+
+                # Defense-in-depth: never offer lots locked by open post-qualification workflows.
+                blocked = await SaleLotPolicy.lot_ids_in_active_workflows(db)
+                locking_states = (
+                    SaleLotState.RESERVATION,
+                    SaleLotState.ENTRADA_RECEBIDA,
+                    SaleLotState.CONTRACT_SIGNED,
+                    SaleLotState.PAYMENT_PLAN,
+                    SaleLotState.IN_PAYMENT,
+                    SaleLotState.PAID_OFF,
+                    SaleLotState.LOT_DELIVERED,
+                    SaleLotState.DOCUMENTATION,
+                )
+                locking = (
+                    await db.execute(
+                        select(WorkflowInstance.lot_id).where(
+                            WorkflowInstance.lot_id.isnot(None),
+                            WorkflowInstance.deleted_at.is_(None),
+                            WorkflowInstance.current_state.in_(locking_states),
+                        )
+                    )
+                ).scalars().all()
+                blocked |= {lid for lid in locking if lid is not None}
+                if blocked:
+                    query = query.where(Lot.id.notin_(blocked))
         if search:
             term = f'%{search.strip()}%'
             query = query.join(Development, Lot.development_id == Development.id)

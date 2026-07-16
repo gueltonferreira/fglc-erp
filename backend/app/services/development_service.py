@@ -1,11 +1,18 @@
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
 from app.models.real_estate import Development, Lot
 from app.schemas.development import DevelopmentCreate, DevelopmentUpdate
+
+
+class DevelopmentCreateForbiddenError(Exception):
+    """Raised when a development is created outside the Zentra approval path."""
+
+    def __init__(self, message: str = 'Criação directa de empreendimento não permitida'):
+        self.message = message
+        super().__init__(message)
 
 
 class DevelopmentService:
@@ -44,8 +51,39 @@ class DevelopmentService:
         return result.scalar_one_or_none()
 
     @staticmethod
-    async def create(db: AsyncSession, data: DevelopmentCreate) -> Development:
-        development = Development(**data.model_dump())
+    async def enable_system_create(db: AsyncSession) -> None:
+        """Allow this transaction to insert developments without approval_request_id."""
+        await db.execute(
+            text("SELECT set_config('app.allow_system_development_create', 'on', true)")
+        )
+
+    @staticmethod
+    async def create(
+        db: AsyncSession,
+        data: DevelopmentCreate,
+        *,
+        via_approval_request_id: UUID | None = None,
+        created_by_id: UUID | None = None,
+        allow_system: bool = False,
+    ) -> Development:
+        """Create a development.
+
+        Production rule: customer installs must go through Zentra approval.
+        Direct creates are limited to ``allow_system`` (seeds/migrations/tests)
+        or an approved ``via_approval_request_id``.
+        """
+        if via_approval_request_id is None and not allow_system:
+            raise DevelopmentCreateForbiddenError(
+                'Empreendimentos só podem ser criados após aprovação Zentra (PLATFORM_ADMIN)'
+            )
+
+        if allow_system and via_approval_request_id is None:
+            await DevelopmentService.enable_system_create(db)
+
+        payload = data.model_dump()
+        development = Development(**payload)
+        if via_approval_request_id is not None:
+            development.approval_request_id = via_approval_request_id
         db.add(development)
         await db.flush()
         await db.refresh(development)

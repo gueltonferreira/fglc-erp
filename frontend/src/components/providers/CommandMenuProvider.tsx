@@ -36,7 +36,7 @@ const quickActions = [
   { title: 'Novo lead', url: '/crm/leads', permission: PERMISSIONS.LEADS_CREATE },
   { title: 'Pipeline comercial', url: '/crm/pipeline', permission: PERMISSIONS.LEADS_VIEW },
   { title: 'Novo cliente', url: '/clients', permission: PERMISSIONS.CLIENTS_CREATE },
-  { title: 'Novo empreendimento', url: '/developments', permission: PERMISSIONS.DEVELOPMENTS_CREATE },
+  { title: 'Solicitar empreendimento', url: '/developments', permission: PERMISSIONS.DEVELOPMENTS_CREATE },
   { title: 'Novo lote', url: '/lots', permission: PERMISSIONS.LOTS_CREATE },
   { title: 'Novo utilizador', url: '/users', permission: PERMISSIONS.USERS_CREATE },
 ]

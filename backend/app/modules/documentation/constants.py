@@ -1,6 +1,7 @@
 """Tipos e estados da documentação comercial e serviços pós-venda."""
 
 SALE_DOCUMENT_TYPES: dict[str, str] = {
+    'reservation': 'Documento de Reserva',
     'contract': 'Contrato',
     'final_receipt': 'Recibo',
     'settlement_declaration': 'Declaração',

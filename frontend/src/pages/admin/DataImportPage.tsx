@@ -29,6 +29,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { notify } from '@/lib/notify'
+import { formatLotArea, formatLotDimensionLine } from '@/lib/lot-utils'
 import { dataImportService } from '@/services/data-import'
 import { developmentService } from '@/services/resources'
 import type {
@@ -54,6 +55,8 @@ const EMPTY_MAPPING: ColumnMapping = {
   block: null,
   lot_number: null,
   lot_type: null,
+  width: null,
+  length: null,
   area: null,
   price: null,
   status: null,
@@ -472,6 +475,7 @@ function PreviewTable({ rows }: { rows: ImportRowPreview[] }) {
             <TableHead>Código</TableHead>
             <TableHead>Quadra</TableHead>
             <TableHead>Nº</TableHead>
+            <TableHead>Dimensão</TableHead>
             <TableHead>Área</TableHead>
             <TableHead>Preço</TableHead>
             <TableHead>Estado</TableHead>
@@ -484,7 +488,14 @@ function PreviewTable({ rows }: { rows: ImportRowPreview[] }) {
               <TableCell>{row.code}</TableCell>
               <TableCell>{row.block ?? '—'}</TableCell>
               <TableCell>{row.lot_number}</TableCell>
-              <TableCell>{row.area}</TableCell>
+              <TableCell>
+                {formatLotDimensionLine({
+                  area: row.area ?? '0',
+                  width: row.width,
+                  length: row.length,
+                }) ?? '—'}
+              </TableCell>
+              <TableCell>{row.area ? formatLotArea(row.area) : '—'}</TableCell>
               <TableCell>{row.price}</TableCell>
               <TableCell>{row.status}</TableCell>
             </TableRow>

@@ -4,7 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.core.permissions import PermissionCode
+from app.core.permissions import customer_permission_codes
 from app.models.rbac import Role, RolePermission
 from app.models.real_estate import Permission, UserPermission
 from app.models.user import User
@@ -13,8 +13,9 @@ from app.models.user import User
 class PermissionService:
     @staticmethod
     async def get_user_permissions(db: AsyncSession, user: User) -> list[str]:
+        # Tenant superuser = full *customer* catalog — never platform capabilities.
         if user.is_superuser:
-            return sorted({str(code) for code in PermissionCode})
+            return sorted({str(code) for code in customer_permission_codes()})
 
         permission_codes: set[str] = set()
 
@@ -24,6 +25,7 @@ class PermissionService:
                 .join(RolePermission, RolePermission.permission_id == Permission.id)
                 .where(
                     RolePermission.role_id == user.role_id,
+                    RolePermission.deleted_at.is_(None),
                     Permission.is_active.is_(True),
                 )
             )
@@ -34,6 +36,7 @@ class PermissionService:
             .join(UserPermission, UserPermission.permission_id == Permission.id)
             .where(
                 UserPermission.user_id == user.id,
+                UserPermission.deleted_at.is_(None),
                 Permission.is_active.is_(True),
             )
         )

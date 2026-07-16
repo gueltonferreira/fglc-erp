@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.audit_service import AuditService
+from app.models.finance_receivables import Receivable
 from app.models.real_estate import Client, Contract, Development, Lot, Payment, Reservation
 from app.models.workflow import WorkflowInstance
 from app.modules.contracts.schemas.contract import (
@@ -15,7 +16,11 @@ from app.modules.contracts.schemas.contract import (
     ContractListItem,
     ContractUpdate,
 )
+from app.modules.finance.constants import OPEN_RECEIVABLE_STATUSES
 from app.modules.finance.services.calculator import FinanceCalculator
+from app.modules.finance.services.receivable_service import ReceivableService
+from app.modules.finance.services.reversal_service import ReversalService
+from app.modules.sales.schemas.finance_inputs import PaymentReversalRequest
 from app.modules.sales.schemas.sale import ContractCreate
 from app.modules.sales.services.finance_helper import SaleFinanceHelper
 from app.modules.workflow.definitions.sale_lot_states import SALE_LOT_TERMINAL_STATES, SaleLotState
@@ -106,6 +111,11 @@ class ContractService:
         *,
         seller_id: UUID | None,
     ) -> Contract:
+        from app.platform.invariants.compat import run_or_workflow
+        from app.platform.invariants.context import InvariantContext
+        from app.platform.invariants.engine import InvariantEngine
+        from app.platform.invariants.operations import InvariantOperation
+
         if workflow.current_state in SALE_LOT_TERMINAL_STATES:
             raise WorkflowRuleViolationError('Não é possível criar contrato em venda terminal')
         if not workflow.client_id or not workflow.lot_id:
@@ -117,6 +127,20 @@ class ContractService:
             raise WorkflowRuleViolationError(
                 'Contrato só pode ser criado directamente na fase de Reserva'
             )
+
+        await run_or_workflow(
+            InvariantEngine.assert_operation(
+                db,
+                InvariantOperation.CONTRACT_CREATE,
+                InvariantContext(
+                    lot_id=workflow.lot_id,
+                    client_id=workflow.client_id,
+                    workflow_id=workflow.id,
+                    user_id=seller_id,
+                    extras={'allow_sold_lot': False},
+                ),
+            )
+        )
 
         lot = await db.get(Lot, workflow.lot_id)
         if not lot or lot.deleted_at is not None:
@@ -278,6 +302,31 @@ class ContractService:
         await db.flush()
 
     @staticmethod
+    async def rollback_payments_for_cancel(
+        db: AsyncSession,
+        contract: Contract,
+        *,
+        user_id: UUID | None,
+        reason: str,
+    ) -> list[Payment]:
+        """Reverse paid/partial payments before contract cancellation."""
+        reversed_payments: list[Payment] = []
+        contract = await SaleFinanceHelper.get_contract_with_payments(db, contract.id)
+        if not contract:
+            return reversed_payments
+        for payment in contract.payments or []:
+            if payment.deleted_at is None and payment.status in {'paid', 'partial'}:
+                reversed_payments.append(
+                    await ReversalService.reverse_payment(
+                        db,
+                        payment.id,
+                        PaymentReversalRequest(reason=reason),
+                        user_id=user_id,
+                    )
+                )
+        return reversed_payments
+
+    @staticmethod
     async def cancel_contract(db: AsyncSession, contract: Contract) -> None:
         if contract.status == 'cancelled':
             return
@@ -285,8 +334,23 @@ class ContractService:
         contract.status = 'cancelled'
         contract.cancelled_at = now
         for payment in contract.payments:
-            if payment.deleted_at is None and payment.status == 'pending':
+            if payment.deleted_at is None and payment.status not in {'cancelled', 'refunded'}:
                 payment.status = 'cancelled'
+        open_receivables = (
+            await db.execute(
+                select(Receivable).where(
+                    Receivable.contract_id == contract.id,
+                    Receivable.deleted_at.is_(None),
+                    Receivable.status.in_(tuple(OPEN_RECEIVABLE_STATUSES)),
+                )
+            )
+        ).scalars().all()
+        for receivable in open_receivables:
+            receivable.status = 'settled'
+            receivable.settled_at = now
+            receivable.principal_balance = Decimal('0')
+            receivable.interest_balance = Decimal('0')
+            receivable.penalty_balance = Decimal('0')
         await db.flush()
 
     @staticmethod
@@ -311,6 +375,7 @@ class ContractService:
         limit: int = 50,
         status: str | None = None,
         search: str | None = None,
+        seller_id: UUID | None = None,
     ) -> tuple[list[ContractListItem], int]:
         query = (
             select(Contract)
@@ -322,6 +387,8 @@ class ContractService:
             .where(Contract.deleted_at.is_(None))
             .order_by(Contract.created_at.desc())
         )
+        if seller_id:
+            query = query.where(Contract.seller_id == seller_id)
         if status:
             query = query.where(Contract.status == status)
         if search:

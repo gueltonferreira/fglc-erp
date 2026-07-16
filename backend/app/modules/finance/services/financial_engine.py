@@ -146,6 +146,14 @@ class FinancialEngine:
         db.add(receipt)
         await db.flush()
 
+        await FinancialEngine._store_receipt_pdf(
+            db,
+            receipt=receipt,
+            contract=contract,
+            payment=payment,
+            user_id=user_id,
+        )
+
         for alloc_type, amount in allocations:
             db.add(
                 PaymentAllocation(
@@ -200,3 +208,56 @@ class FinancialEngine:
         )
         await db.refresh(payment)
         return payment, receipt
+
+    @staticmethod
+    async def _store_receipt_pdf(
+        db: AsyncSession,
+        *,
+        receipt: Receipt,
+        contract,
+        payment: Payment,
+        user_id: UUID | None,
+    ) -> None:
+        """Gera PDF do recibo e associa em documents (RN-REC-04)."""
+        from pathlib import Path
+
+        from app.core.config import settings
+        from app.core.simple_pdf import build_text_pdf
+        from app.models.real_estate import Document
+
+        lines = [
+            f'Recibo: {receipt.receipt_number}',
+            f'Contrato: {contract.contract_number}',
+            f'Prestação / pagamento: {payment.id}',
+            f'Valor: {receipt.amount} MT',
+            f'Emitido em: {receipt.issued_at.isoformat()}',
+            f'Estado: {receipt.status}',
+        ]
+        pdf = build_text_pdf('Recibo de Pagamento — FGLC', lines)
+        uploads = Path(settings.upload_dir) / 'receipts'
+        uploads.mkdir(parents=True, exist_ok=True)
+        file_name = f'{receipt.receipt_number}.pdf'
+        relative = f'receipts/{file_name}'
+        (Path(settings.upload_dir) / relative).write_bytes(pdf)
+
+        db.add(
+            Document(
+                title=f'Recibo {receipt.receipt_number}',
+                document_type='receipt',
+                file_name=file_name,
+                file_path=relative,
+                mime_type='application/pdf',
+                file_size=len(pdf),
+                uploaded_by_id=user_id,
+                receipt_id=receipt.id,
+            )
+        )
+        await db.flush()
+        await AuditService.log(
+            db,
+            user_id=user_id,
+            action='receipt.pdf_generated',
+            entity_name='receipt',
+            entity_id=receipt.id,
+            new_values={'file_path': relative},
+        )

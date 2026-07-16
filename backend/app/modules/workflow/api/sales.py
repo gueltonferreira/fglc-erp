@@ -5,13 +5,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 import logging
 
-from app.api.deps import require_permission
+from app.api.deps import require_any_permission, require_permission
 from app.core.database import get_db
 from app.core.permissions import PermissionCode
+from app.modules.finance_tasks.schemas import FinanceTaskCreateHandoff, FinanceTaskResponse
+from app.modules.finance_tasks.services import FinanceTaskService
 from app.modules.workflow.api.errors import workflow_http_error
 from app.modules.workflow.domain.exceptions import WorkflowError
 from app.modules.workflow.schemas.workflow import (
     AllowedTransitionsResponse,
+    ReserveFromLotRequest,
     SaleWorkflowLink,
     SaleWorkflowStart,
     SaleWorkflowTransition,
@@ -45,6 +48,33 @@ async def start_sale_workflow(
         )
     except WorkflowError as exc:
         raise workflow_http_error(exc) from exc
+
+
+@router.post('/reserve-from-lot', response_model=WorkflowInstanceResponse, status_code=status.HTTP_201_CREATED)
+async def reserve_from_lot(
+    payload: ReserveFromLotRequest,
+    auth=Depends(require_permission(PermissionCode.WORKFLOW_SALES_CREATE)),
+    db: AsyncSession = Depends(get_db),
+):
+    """Seleccionar lote no mapa → criar/seleccionar cliente → reservar."""
+    try:
+        result = await SaleWorkflowService.reserve_from_lot(
+            db,
+            lot_id=payload.lot_id,
+            user_id=auth.user.id,
+            user_permissions=set(auth.permissions),
+            client_id=payload.client_id,
+            full_name=payload.full_name,
+            email=payload.email,
+            phone=payload.phone,
+            notes=payload.notes,
+        )
+        await db.commit()
+        return result
+    except WorkflowError as exc:
+        raise workflow_http_error(exc) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
 
 
 @router.get('/by-lead/{lead_id}', response_model=WorkflowInstanceResponse)
@@ -140,7 +170,12 @@ async def get_workflow_command(
 async def advance_sale_workflow(
     instance_id: UUID,
     payload: WorkflowAdvanceRequest,
-    auth=Depends(require_permission(PermissionCode.WORKFLOW_SALES_TRANSITION)),
+    auth=Depends(
+        require_any_permission(
+            PermissionCode.WORKFLOW_SALES_TRANSITION,
+            PermissionCode.WORKFLOW_SALES_TRANSITION_FINANCIAL,
+        )
+    ),
     db: AsyncSession = Depends(get_db),
 ):
     try:
@@ -152,6 +187,32 @@ async def advance_sale_workflow(
             user_permissions=set(auth.permissions),
         )
     except WorkflowError as exc:
+        raise workflow_http_error(exc) from exc
+
+
+@router.post(
+    '/{instance_id}/entrada-handoff',
+    response_model=FinanceTaskResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_entrada_finance_handoff(
+    instance_id: UUID,
+    payload: FinanceTaskCreateHandoff,
+    auth=Depends(require_permission(PermissionCode.FINANCE_TASKS_CREATE)),
+    db: AsyncSession = Depends(get_db),
+):
+    """Sales generates Finance Task Code and waits for Cashier confirmation."""
+    try:
+        result = await FinanceTaskService.create_entrada_handoff(
+            db,
+            workflow_id=instance_id,
+            payload=payload,
+            user_id=auth.user.id,
+        )
+        await db.commit()
+        return result
+    except WorkflowError as exc:
+        await db.rollback()
         raise workflow_http_error(exc) from exc
 
 
@@ -173,7 +234,41 @@ async def transition_sale_workflow(
             detail='Permissão de cancelamento necessária',
         )
 
+    from app.modules.approvals.constants import OperationCode
+    from app.modules.approvals.http import (
+        gateway_pending_response,
+        is_auto_executed,
+        is_pending,
+        raise_if_gateway_denied,
+    )
+    from app.modules.approvals.services.gateway import ApprovalGateway
+
     try:
+        gateway = await ApprovalGateway.submit(
+            db,
+            operation_code=OperationCode.SALE_CANCEL,
+            subject_type='workflow_instance',
+            subject_id=instance_id,
+            payload={
+                'observations': payload.observations,
+                'document_ids': (
+                    [str(d) for d in payload.document_ids] if payload.document_ids else None
+                ),
+                'latitude': payload.latitude,
+                'longitude': payload.longitude,
+                'location_label': payload.location_label,
+                'metadata': payload.metadata,
+            },
+            requested_by=auth.user,
+            notes=payload.observations,
+        )
+        raise_if_gateway_denied(gateway)
+        if is_pending(gateway):
+            await db.commit()
+            return gateway_pending_response(gateway)
+        if not is_auto_executed(gateway):
+            raise HTTPException(status_code=500, detail='Estado de gateway inesperado')
+
         return await SaleWorkflowService.transition(
             db,
             instance_id,
@@ -184,7 +279,10 @@ async def transition_sale_workflow(
             latitude=payload.latitude,
             longitude=payload.longitude,
             location_label=payload.location_label,
-            metadata=payload.metadata,
+            metadata={
+                **(payload.metadata or {}),
+                'actor_id': str(auth.user.id),
+            },
         )
     except WorkflowError as exc:
         logger.exception(

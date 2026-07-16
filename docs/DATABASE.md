@@ -25,7 +25,7 @@ Tabelas de negócio incluem:
 
 ### Moeda
 
-Valores monetários: `NUMERIC(14, 2)` em Metical (MT).
+Valores monetários: `NUMERIC(14, 2)` em Metical (Mt).
 
 ### Cadeia imobiliária principal
 

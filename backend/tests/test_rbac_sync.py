@@ -4,7 +4,14 @@ import pytest
 from sqlalchemy import func, select, text
 
 from app.core.database import AsyncSessionLocal
-from app.core.permissions import PERMISSION_DEFINITIONS, ROLE_DEFINITIONS, ROLE_PERMISSIONS, PermissionCode, RoleCode
+from app.core.permissions import (
+    PERMISSION_DEFINITIONS,
+    ROLE_DEFINITIONS,
+    ROLE_PERMISSIONS,
+    PermissionCode,
+    RoleCode,
+    customer_permission_codes,
+)
 from app.core.rbac_sync import dedupe_permission_codes, sync_rbac_catalog, sync_rbac_catalog_async
 from app.models.rbac import Role, RolePermission
 from app.models.real_estate import Permission
@@ -78,7 +85,9 @@ async def test_administrator_has_full_catalog_access():
         permissions = await PermissionService.get_user_permissions(session, admin)
         assert 'documents.create' in permissions
         assert 'services.create' in permissions
-        assert len(permissions) == len(PermissionCode)
+        assert len(permissions) == len(customer_permission_codes())
+        assert 'platform.tenants.manage' not in permissions
+        assert 'developments.approve' not in permissions
 
 
 @pytest.mark.asyncio
@@ -98,6 +107,43 @@ async def test_gerente_has_documentation_permissions():
 
         for code in ('documents.view', 'documents.create', 'documents.upload', 'services.view'):
             assert code in links
+
+
+@pytest.mark.asyncio
+async def test_comercial_role_lacks_financial_workflow_permission():
+    async with AsyncSessionLocal() as session:
+        await sync_rbac_catalog_async(session)
+        await session.commit()
+
+        role = (await session.execute(select(Role).where(Role.code == RoleCode.COMERCIAL))).scalar_one()
+        links = (
+            await session.execute(
+                select(Permission.code)
+                .join(RolePermission, RolePermission.permission_id == Permission.id)
+                .where(RolePermission.role_id == role.id, RolePermission.deleted_at.is_(None))
+            )
+        ).scalars().all()
+
+        assert PermissionCode.WORKFLOW_SALES_TRANSITION_FINANCIAL.value not in links
+        assert PermissionCode.WORKFLOW_SALES_TRANSITION.value in links
+        assert PermissionCode.PAYMENTS_CREATE.value not in links
+        assert PermissionCode.FINANCE_TASKS_CREATE.value in links
+        # Lot Sale rollback: comercial must be able to *request* cancel (gateway + policy).
+        assert PermissionCode.WORKFLOW_SALES_CANCEL.value in links
+        assert PermissionCode.NOTIFICATIONS_VIEW.value in links
+
+
+@pytest.mark.asyncio
+async def test_get_user_permissions_ignores_soft_deleted_role_links():
+    async with AsyncSessionLocal() as session:
+        await sync_rbac_catalog_async(session)
+        await session.commit()
+
+        comercial = (await session.execute(select(User).where(User.email == 'comercial@fglc.com'))).scalar_one()
+        perms = await PermissionService.get_user_permissions(session, comercial)
+        assert PermissionCode.WORKFLOW_SALES_TRANSITION_FINANCIAL.value not in perms
+        assert PermissionCode.WORKFLOW_SALES_CANCEL.value in perms
+        assert PermissionCode.NOTIFICATIONS_VIEW.value in perms
 
 
 @pytest.mark.asyncio

@@ -1,3 +1,4 @@
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.core.locale import DEFAULT_COUNTRY, DEFAULT_CURRENCY_CODE, DEFAULT_LOCALE
@@ -14,6 +15,10 @@ class Settings(BaseSettings):
     app_name: str = "FGLC ERP"
     app_env: str = "development"
     debug: bool = True
+    # Active Zentra client pack (branding, cartography hooks, protected admins).
+    client_id: str = "fglc"
+    # Bootstrap / fallback tenant slug when no X-Tenant-Slug header is provided.
+    default_tenant_slug: str = "fglc"
 
     database_url: str = "postgresql+asyncpg://fglc:fglc_secret@localhost:5432/fglc_erp"
 
@@ -30,6 +35,15 @@ class Settings(BaseSettings):
 
     upload_dir: str = 'uploads'
     run_migrations_on_startup: bool = True
+
+    google_maps_api_key: str = Field(
+        default='',
+        validation_alias=AliasChoices('GOOGLE_MAPS_API_KEY', 'VITE_GOOGLE_MAPS_API_KEY'),
+    )
+    google_maps_map_id: str = Field(
+        default='',
+        validation_alias=AliasChoices('GOOGLE_MAPS_MAP_ID', 'VITE_GOOGLE_MAPS_MAP_ID'),
+    )
 
     @property
     def cors_origins_list(self) -> list[str]:

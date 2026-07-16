@@ -258,7 +258,7 @@ export function LeadsPage() {
                   </FormItem>
                 )} />
                 <FormField control={form.control} name="budget" render={({ field }) => (
-                  <FormItem><FormLabel>Orçamento (MT)</FormLabel><FormControl><Input type="number" {...field} /></FormControl></FormItem>
+                  <FormItem><FormLabel>Orçamento (Mt)</FormLabel><FormControl><Input type="number" {...field} /></FormControl></FormItem>
                 )} />
               </div>
               <FormField control={form.control} name="development_id" render={({ field }) => (

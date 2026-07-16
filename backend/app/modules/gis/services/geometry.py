@@ -129,6 +129,237 @@ def parse_dxf_entities(_content: str) -> list[dict[str, Any]]:
     return []
 
 
+def _looks_like_wgs84(x: float, y: float) -> bool:
+    return abs(x) <= 180 and abs(y) <= 90
+
+
+def _looks_like_utm(x: float, y: float) -> bool:
+    return x >= 100_000 and y >= 1_000_000
+
+
+def detect_coordinate_system(ring: list[list[float]]) -> str:
+    """Classifica anel: wgs84 (lng/lat), utm ou planar local."""
+    if not ring:
+        return 'planar'
+    wgs84_hits = sum(1 for p in ring if _looks_like_wgs84(p[0], p[1]))
+    utm_hits = sum(1 for p in ring if _looks_like_utm(p[0], p[1]))
+    if wgs84_hits == len(ring):
+        return 'wgs84'
+    if utm_hits >= max(1, len(ring) // 2):
+        return 'utm'
+    return 'planar'
+
+
+def parse_utm_zone(gis_config: dict[str, Any] | None) -> tuple[int, bool]:
+    zone = 37
+    southern = True
+    if not gis_config:
+        return zone, southern
+    if 'zone' in gis_config:
+        zone = int(gis_config['zone'])
+    crs = gis_config.get('crs')
+    if isinstance(crs, str):
+        if crs.startswith('EPSG:327'):
+            try:
+                zone = int(crs.replace('EPSG:327', ''))
+                southern = True
+            except ValueError:
+                pass
+        elif crs.startswith('EPSG:326'):
+            try:
+                zone = int(crs.replace('EPSG:326', ''))
+                southern = False
+            except ValueError:
+                pass
+    southern = bool(gis_config.get('southern', southern))
+    return zone, southern
+
+
+def _origin_utm(gis_config: dict[str, Any] | None) -> tuple[float, float] | None:
+    if not gis_config:
+        return None
+    origin = gis_config.get('origin_utm')
+    if isinstance(origin, (list, tuple)) and len(origin) >= 2:
+        return float(origin[0]), float(origin[1])
+    affine = gis_config.get('affine_pixel_to_utm')
+    if isinstance(affine, dict):
+        easting = affine.get('easting') or {}
+        northing = affine.get('northing') or {}
+        if 'tx' in easting and 'ty' in northing:
+            return float(easting['tx']), float(northing['ty'])
+    anchor = gis_config.get('anchor')
+    if isinstance(anchor, dict):
+        lat = anchor.get('lat') or anchor.get('latitude')
+        lng = anchor.get('lng') or anchor.get('lon') or anchor.get('longitude')
+        if lat is not None and lng is not None:
+            return utm_from_wgs84(float(lat), float(lng), gis_config=gis_config)
+    return None
+
+
+def utm_from_wgs84(
+    latitude: float,
+    longitude: float,
+    *,
+    gis_config: dict[str, Any] | None = None,
+    zone: int | None = None,
+    southern: bool | None = None,
+) -> tuple[float, float]:
+    """Converte lat/lng para UTM — usado para ancorar coordenadas planares locais."""
+    import math
+
+    parsed_zone, parsed_southern = parse_utm_zone(gis_config)
+    zone = zone if zone is not None else parsed_zone
+    southern = parsed_southern if southern is None else southern
+
+    a = 6378137.0
+    ecc_squared = 0.00669438
+    k0 = 0.9996
+
+    lat_rad = math.radians(latitude)
+    lon_rad = math.radians(longitude)
+    lon_origin = math.radians((zone - 1) * 6 - 180 + 3)
+
+    ecc_prime_squared = ecc_squared / (1 - ecc_squared)
+    n = a / math.sqrt(1 - ecc_squared * math.sin(lat_rad) ** 2)
+    t = math.tan(lat_rad) ** 2
+    c = ecc_prime_squared * math.cos(lat_rad) ** 2
+    aa = math.cos(lat_rad) * (lon_rad - lon_origin)
+
+    m = a * (
+        (1 - ecc_squared / 4 - 3 * ecc_squared ** 2 / 64 - 5 * ecc_squared ** 3 / 256)
+        * lat_rad
+        - (3 * ecc_squared / 8 + 3 * ecc_squared ** 2 / 32 + 45 * ecc_squared ** 3 / 1024)
+        * math.sin(2 * lat_rad)
+        + (15 * ecc_squared ** 2 / 256 + 45 * ecc_squared ** 3 / 1024) * math.sin(4 * lat_rad)
+        - (35 * ecc_squared ** 3 / 3072) * math.sin(6 * lat_rad)
+    )
+
+    easting = k0 * n * (
+        aa
+        + (1 - t + c) * aa ** 3 / 6
+        + (5 - 18 * t + t ** 2 + 72 * c - 58 * ecc_prime_squared) * aa ** 5 / 120
+    ) + 500000.0
+
+    northing = k0 * (
+        m
+        + n
+        * math.tan(lat_rad)
+        * (
+            aa ** 2 / 2
+            + (5 - t + 9 * c + 4 * c ** 2) * aa ** 4 / 24
+            + (61 - 58 * t + t ** 2 + 600 * c - 330 * ecc_prime_squared) * aa ** 6 / 720
+        )
+    )
+    if southern:
+        northing += 10_000_000.0
+    return round(easting, 3), round(northing, 3)
+
+
+def _planar_to_utm(x: float, y: float, origin: tuple[float, float]) -> tuple[float, float]:
+    """Converte coordenadas planares locais (metros) para UTM via origem do empreendimento."""
+    flip_y = True
+    northing = origin[1] - y if flip_y else origin[1] + y
+    return origin[0] + x, northing
+
+
+def _point_to_wgs84(
+    x: float,
+    y: float,
+    *,
+    system: str,
+    zone: int,
+    southern: bool,
+    origin_utm: tuple[float, float] | None,
+) -> tuple[float, float]:
+    if system == 'wgs84':
+        return y, x
+    easting, northing = (x, y)
+    if system == 'planar':
+        if origin_utm is None:
+            raise ValueError('Coordenadas planares sem origem UTM no gis_config do empreendimento')
+        easting, northing = _planar_to_utm(x, y, origin_utm)
+    lat, lng = utm_to_wgs84(easting, northing, zone=zone, southern=southern)
+    return lat, lng
+
+
+def ring_to_wgs84(
+    ring: list[list[float]],
+    gis_config: dict[str, Any] | None = None,
+) -> list[list[float]]:
+    """Converte anel para GeoJSON WGS84 [lng, lat]."""
+    system = detect_coordinate_system(ring)
+    zone, southern = parse_utm_zone(gis_config)
+    origin = _origin_utm(gis_config)
+    converted: list[list[float]] = []
+    for point in ring:
+        lat, lng = _point_to_wgs84(
+            float(point[0]),
+            float(point[1]),
+            system=system,
+            zone=zone,
+            southern=southern,
+            origin_utm=origin,
+        )
+        converted.append([lng, lat])
+    return converted
+
+
+def bounds_from_wgs84_ring(ring: list[list[float]]) -> dict[str, float]:
+    lats = [p[1] for p in ring]
+    lngs = [p[0] for p in ring]
+    return {
+        'south': min(lats),
+        'north': max(lats),
+        'west': min(lngs),
+        'east': max(lngs),
+    }
+
+
+def enrich_coordinates_with_wgs84(
+    data: dict[str, Any],
+    gis_config: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Anexa geometria WGS84 normalizada a `lots.coordinates`."""
+    parsed = parse_stored_coordinates(data)
+    if not parsed:
+        return data
+
+    ring = parsed['geometry']['coordinates'][0]
+    wgs84_ring = ring_to_wgs84(ring, gis_config)
+    wgs84_centroid = _ring_centroid(wgs84_ring)
+    enriched = dict(data)
+    enriched['wgs84'] = {
+        'geometry': {'type': 'Polygon', 'coordinates': [wgs84_ring]},
+        'centroid': wgs84_centroid,
+        'bounds': bounds_from_wgs84_ring(wgs84_ring),
+    }
+    if gis_config and gis_config.get('crs') and 'crs' not in enriched:
+        enriched['crs'] = gis_config['crs']
+    return enriched
+
+
+def wgs84_geometry_from_stored(
+    data: dict[str, Any] | None,
+    gis_config: dict[str, Any] | None = None,
+) -> dict[str, Any] | None:
+    """Obtém polígono WGS84 a partir de coordenadas armazenadas (com cache)."""
+    if not data:
+        return None
+    cached = data.get('wgs84')
+    if isinstance(cached, dict) and cached.get('geometry'):
+        return cached
+    parsed = parse_stored_coordinates(data)
+    if not parsed:
+        return None
+    ring = parsed['geometry']['coordinates'][0]
+    wgs84_ring = ring_to_wgs84(ring, gis_config)
+    return {
+        'geometry': {'type': 'Polygon', 'coordinates': [wgs84_ring]},
+        'centroid': _ring_centroid(wgs84_ring),
+        'bounds': bounds_from_wgs84_ring(wgs84_ring),
+    }
+
+
 def utm_to_wgs84(
     easting: float,
     northing: float,

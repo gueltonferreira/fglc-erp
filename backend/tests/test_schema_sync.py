@@ -8,16 +8,10 @@ from app.core.schema_sync import (
     find_missing_orm_columns,
     get_alembic_head_revision,
     get_database_revision,
-    run_pending_migrations,
     verify_lot_dimension_columns,
     verify_orm_schema_sync,
 )
 from app.models.real_estate import Lot
-
-
-@pytest.fixture(scope='module', autouse=True)
-def apply_migrations():
-    run_pending_migrations()
 
 
 @pytest.mark.asyncio
@@ -66,3 +60,27 @@ def test_health_starts_after_schema_sync(client):
     response = client.get('/health')
     assert response.status_code == 200
     assert response.json()['status'] == 'healthy'
+
+
+def test_docs_available_at_standard_path(client):
+    response = client.get('/docs')
+    assert response.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_alembic_fileconfig_does_not_disable_uvicorn_loggers():
+    """Regression: Alembic fileConfig(default) silenced uvicorn after lifespan migrations."""
+    import logging
+
+    for name in ('uvicorn', 'uvicorn.error', 'uvicorn.access'):
+        logging.getLogger(name).disabled = False
+
+    from app.core.schema_sync import ensure_database_ready
+
+    await ensure_database_ready()
+
+    for name in ('uvicorn', 'uvicorn.error', 'uvicorn.access'):
+        assert logging.getLogger(name).disabled is False, (
+            f'Logger {name!r} was disabled by Alembic fileConfig during ensure_database_ready(). '
+            'Use fileConfig(..., disable_existing_loggers=False) in alembic/env.py.'
+        )

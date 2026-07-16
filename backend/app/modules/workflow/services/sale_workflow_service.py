@@ -33,6 +33,7 @@ from app.modules.workflow.infrastructure.persistence import SqlAlchemyWorkflowRe
 from app.modules.workflow.schemas.workflow import (
     AllowedTransition,
     AllowedTransitionsResponse,
+    WorkflowAdvanceRequest,
     WorkflowAvailableLotItem,
     WorkflowAvailableLotsResponse,
     WorkflowInstanceResponse,
@@ -335,6 +336,117 @@ class SaleWorkflowService:
     @staticmethod
     async def ensure_for_lead(db: AsyncSession, lead: Lead, user_id: UUID | None) -> WorkflowInstance:
         return await _app_service.ensure_sale_for_lead(db, lead, user_id)
+
+    @staticmethod
+    async def reserve_from_lot(
+        db: AsyncSession,
+        *,
+        lot_id: UUID,
+        user_id: UUID,
+        user_permissions: set[str],
+        client_id: UUID | None = None,
+        full_name: str | None = None,
+        email: str | None = None,
+        phone: str | None = None,
+        notes: str | None = None,
+    ) -> WorkflowInstanceResponse:
+        """Cria lead/cliente, liga o lote e avança até Reserva."""
+        from app.modules.crm.schemas.lead import LeadCreate
+        from app.modules.crm.services.lead_service import LeadService
+        from app.modules.workflow.services.sale_workflow_engine import SaleWorkflowEngine
+        from app.platform.invariants.compat import run_or_workflow
+        from app.platform.invariants.context import InvariantContext
+        from app.platform.invariants.engine import InvariantEngine
+        from app.platform.invariants.operations import InvariantOperation
+
+        lot = await LotAllocationService.lock_lot(db, lot_id)
+        await run_or_workflow(
+            InvariantEngine.assert_operation(
+                db,
+                InvariantOperation.SALE_START,
+                InvariantContext(lot_id=lot_id, client_id=client_id, user_id=user_id),
+            )
+        )
+        await SaleWorkflowService._assert_lot_linkable(db, lot)
+
+        if client_id:
+            client = await db.get(Client, client_id)
+            if not client or client.deleted_at is not None:
+                raise WorkflowNotFoundError('Cliente não encontrado')
+            lead = await LeadService.create(
+                db,
+                LeadCreate(
+                    full_name=full_name or client.full_name,
+                    email=email or client.email,
+                    phone=phone or client.phone,
+                    origin='walk_in',
+                    development_id=lot.development_id,
+                    owner_id=user_id,
+                    notes=notes,
+                    client_id=client.id,
+                ),
+                owner_id=user_id,
+                user_id=user_id,
+            )
+        else:
+            if not full_name:
+                raise WorkflowRuleViolationError('Nome do cliente é obrigatório')
+            lead = await LeadService.create(
+                db,
+                LeadCreate(
+                    full_name=full_name,
+                    email=email,
+                    phone=phone,
+                    origin='walk_in',
+                    development_id=lot.development_id,
+                    owner_id=user_id,
+                    notes=notes,
+                ),
+                owner_id=user_id,
+                user_id=user_id,
+            )
+
+        wf = await SaleWorkflowService.get_latest_by_lead(db, lead.id)
+        if not wf:
+            raise WorkflowNotFoundError('Workflow não criado para o lead')
+
+        await SaleWorkflowService.link_entities(
+            db, wf.id, lot_id=lot.id, client_id=lead.client_id, user_id=user_id
+        )
+
+        # Avança visitas comerciais até Qualificado, depois Reserva
+        commercial_targets = (
+            SaleLotState.VISIT_SCHEDULED,
+            SaleLotState.VISIT_COMPLETED,
+            SaleLotState.QUALIFIED,
+            SaleLotState.RESERVATION,
+        )
+        for _ in commercial_targets:
+            instance = await _repository.get_by_id(db, wf.id)
+            if not instance:
+                raise WorkflowNotFoundError('Fluxo não encontrado')
+            if instance.current_state == SaleLotState.RESERVATION:
+                break
+            if instance.current_state not in {
+                SaleLotState.LEAD,
+                SaleLotState.VISIT_SCHEDULED,
+                SaleLotState.VISIT_COMPLETED,
+                SaleLotState.QUALIFIED,
+            }:
+                break
+            await SaleWorkflowEngine.advance(
+                db,
+                instance.id,
+                WorkflowAdvanceRequest(
+                    expected_state=instance.current_state,
+                    lot_id=lot.id if instance.current_state == SaleLotState.QUALIFIED else None,
+                    observations=notes,
+                ),
+                user_id=user_id,
+                user_permissions=user_permissions,
+            )
+
+        return await SaleWorkflowService.get_by_id(db, wf.id)
 
     @staticmethod
     async def sync_from_lead_status(

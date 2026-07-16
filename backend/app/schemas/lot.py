@@ -46,6 +46,7 @@ class LotResponse(LotBase):
     updated_at: datetime
     development_name: str | None = None
     development_code: str | None = None
+    has_geometry: bool = False
 
 
 class LotListResponse(LotResponse):

@@ -8,9 +8,13 @@ from app.modules.workflow.domain.exceptions import (
     WorkflowRuleViolationError,
     WorkflowTerminalError,
 )
+from app.platform.invariants.exceptions import BusinessInvariantError
+from app.platform.invariants.http import invariant_http_error
 
 
-def workflow_http_error(exc: WorkflowError) -> HTTPException:
+def workflow_http_error(exc: WorkflowError | BusinessInvariantError) -> HTTPException:
+    if isinstance(exc, BusinessInvariantError):
+        return invariant_http_error(exc)
     if isinstance(exc, WorkflowNotFoundError):
         return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
     if isinstance(exc, WorkflowConflictError):

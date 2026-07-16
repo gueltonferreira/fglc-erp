@@ -5,7 +5,7 @@ import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
 import { notify } from '@/lib/notify'
 import { leadService } from '@/services/crm'
-import { LEAD_PIPELINE_ORDER, type Lead, type LeadStatus, type PipelineColumn } from '@/types/crm'
+import { LEAD_PIPELINE_ORDER, type Lead, type PipelineColumn } from '@/types/crm'
 
 interface PipelineBoardProps {
   columns: PipelineColumn[]
@@ -25,7 +25,7 @@ const COLUMN_COLORS: Record<string, string> = {
 
 export function PipelineBoard({ columns, onLeadClick, canUpdate = true }: PipelineBoardProps) {
   const queryClient = useQueryClient()
-  const [draggingId, setDraggingId] = useState<string | null>(null)
+  const [, setDraggingId] = useState<string | null>(null)
 
   const statusMutation = useMutation({
     mutationFn: ({ id, status }: { id: string; status: string }) =>

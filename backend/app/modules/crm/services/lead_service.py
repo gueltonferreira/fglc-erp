@@ -25,19 +25,22 @@ class LeadService:
 
     @staticmethod
     async def _next_lead_number(db: AsyncSession) -> str:
-        count = (
-            await db.execute(select(func.count()).select_from(Lead))
-        ).scalar_one()
-        return f'LEAD-{count + 1:04d}'
+        from app.core.sequence import allocate_next_code
+
+        return await allocate_next_code(
+            db,
+            table='leads',
+            column='lead_number',
+            regex=r'^LEAD-([0-9]+)$',
+            format_spec='LEAD-{n:04d}',
+            lock_key=41002,
+        )
 
     @staticmethod
     async def _next_client_number(db: AsyncSession) -> str:
-        count = (
-            await db.execute(
-                select(func.count()).select_from(Client).where(Client.deleted_at.is_(None))
-            )
-        ).scalar_one()
-        return f'CLI-{count + 1:04d}'
+        from app.services.client_service import ClientService
+
+        return await ClientService._next_client_number(db)
 
     @staticmethod
     def _to_response(lead: Lead, development_name: str | None = None, owner_name: str | None = None, client_number: str | None = None) -> LeadResponse:
@@ -160,6 +163,19 @@ class LeadService:
             payload['email'] = str(payload['email']).lower()
         if not payload.get('owner_id') and owner_id:
             payload['owner_id'] = owner_id
+        client_id = payload.get('client_id')
+        if client_id:
+            from app.models.real_estate import Client
+
+            client = await db.get(Client, client_id)
+            if not client or client.deleted_at is not None:
+                raise ValueError('Cliente não encontrado')
+            if not payload.get('full_name'):
+                payload['full_name'] = client.full_name
+            if not payload.get('email') and client.email:
+                payload['email'] = client.email
+            if not payload.get('phone') and client.phone:
+                payload['phone'] = client.phone
         lead = Lead(lead_number=await LeadService._next_lead_number(db), **payload)
         db.add(lead)
         await db.flush()

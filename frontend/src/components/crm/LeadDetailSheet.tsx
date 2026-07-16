@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Bell, Calendar, MessageSquare, UserCheck } from 'lucide-react'
+import { formatDateTime } from '@/lib/locale'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -32,7 +33,8 @@ import {
 } from '@/types/crm'
 import { PERMISSIONS } from '@/types/auth'
 import { useAuth } from '@/contexts/AuthContext'
-import { WorkflowPanel } from '@/components/workflow/WorkflowPanel'
+import { useNavigate } from 'react-router-dom'
+import { workflowService } from '@/services/workflow'
 
 type Tab = 'contacts' | 'followups' | 'reminders'
 
@@ -43,6 +45,7 @@ interface LeadDetailSheetProps {
 }
 
 export function LeadDetailSheet({ lead, open, onOpenChange }: LeadDetailSheetProps) {
+  const navigate = useNavigate()
   const { user } = useAuth()
   const queryClient = useQueryClient()
   const [tab, setTab] = useState<Tab>('contacts')
@@ -62,6 +65,13 @@ export function LeadDetailSheet({ lead, open, onOpenChange }: LeadDetailSheetPro
     enabled: !!lead && open,
   })
 
+  const { data: saleWorkflow } = useQuery({
+    queryKey: ['workflow', 'sales', 'lead', lead?.id],
+    queryFn: () => workflowService.getByLead(lead!.id),
+    enabled: !!lead && open,
+    retry: false,
+  })
+
   const convertMutation = useMutation({
     mutationFn: () => leadService.convert(lead!.id),
     onSuccess: (data) => {
@@ -71,6 +81,16 @@ export function LeadDetailSheet({ lead, open, onOpenChange }: LeadDetailSheetPro
       onOpenChange(false)
     },
     onError: () => notify.error('Não foi possível converter o lead'),
+  })
+
+  const startWorkflowMutation = useMutation({
+    mutationFn: () => workflowService.start({ lead_id: lead!.id }),
+    onSuccess: (wf) => {
+      queryClient.invalidateQueries({ queryKey: ['workflow'] })
+      navigate(`/sales/${wf.id}`)
+      onOpenChange(false)
+    },
+    onError: () => notify.error('Não foi possível iniciar o negócio'),
   })
 
   const contactMutation = useMutation({
@@ -171,7 +191,29 @@ export function LeadDetailSheet({ lead, open, onOpenChange }: LeadDetailSheetPro
         )}
 
         <Can permission={PERMISSIONS.WORKFLOW_SALES_VIEW}>
-          <WorkflowPanel leadId={lead.id} developmentId={lead.development_id} enabled={open} />
+          <div className="rounded-lg border p-4">
+            {saleWorkflow ? (
+              <Button
+                className="w-full"
+                onClick={() => {
+                  navigate(`/sales/${saleWorkflow.id}`)
+                  onOpenChange(false)
+                }}
+              >
+                Abrir Workflow do Negócio ({saleWorkflow.reference_number})
+              </Button>
+            ) : (
+              <Can permission={PERMISSIONS.WORKFLOW_SALES_CREATE}>
+                <Button
+                  className="w-full"
+                  loading={startWorkflowMutation.isPending}
+                  onClick={() => startWorkflowMutation.mutate()}
+                >
+                  Iniciar Negócio
+                </Button>
+              </Can>
+            )}
+          </div>
         </Can>
 
         <Separator />
@@ -220,7 +262,7 @@ export function LeadDetailSheet({ lead, open, onOpenChange }: LeadDetailSheetPro
                     <Badge variant="outline">{CONTACT_TYPE_LABELS[c.contact_type]}</Badge>
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    {new Date(c.contacted_at).toLocaleString('pt-PT')} · {c.created_by_name}
+                    {formatDateTime(c.contacted_at)} · {c.created_by_name}
                   </p>
                   {c.notes && <p className="mt-1 text-muted-foreground">{c.notes}</p>}
                 </div>
@@ -253,7 +295,7 @@ export function LeadDetailSheet({ lead, open, onOpenChange }: LeadDetailSheetPro
                     <Badge variant={fu.status === 'completed' ? 'success' : 'warning'}>{fu.status}</Badge>
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    Até {new Date(fu.due_at).toLocaleString('pt-PT')}
+                    Até {formatDateTime(fu.due_at)}
                   </p>
                   {fu.description && <p className="mt-1 text-muted-foreground">{fu.description}</p>}
                 </div>

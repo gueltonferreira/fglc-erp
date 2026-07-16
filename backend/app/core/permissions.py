@@ -2,6 +2,7 @@ from enum import StrEnum
 
 
 class RoleCode(StrEnum):
+    PLATFORM_ADMIN = "platform_admin"
     ADMINISTRADOR = "administrador"
     DIRETOR = "diretor"
     GERENTE = "gerente"
@@ -24,6 +25,15 @@ class PermissionCode(StrEnum):
     DEVELOPMENTS_CREATE = "developments.create"
     DEVELOPMENTS_UPDATE = "developments.update"
     DEVELOPMENTS_DELETE = "developments.delete"
+    DEVELOPMENTS_APPROVE = "developments.approve"
+
+    # Zentra Platform — never granted to customer (tenant) roles
+    PLATFORM_TENANTS_MANAGE = "platform.tenants.manage"
+    PLATFORM_ORGANIZATIONS_MANAGE = "platform.organizations.manage"
+    PLATFORM_WORKSPACES_MANAGE = "platform.workspaces.manage"
+    PLATFORM_LICENSING_MANAGE = "platform.licensing.manage"
+    PLATFORM_BRANDING_OWN = "platform.branding.own"
+    PLATFORM_LIMITS_BYPASS = "platform.limits.bypass"
 
     CLIENTS_VIEW = "clients.view"
     CLIENTS_CREATE = "clients.create"
@@ -86,8 +96,19 @@ class PermissionCode(StrEnum):
 
     REPORTS_VIEW = "reports.view"
     SETTINGS_VIEW = "settings.view"
+    SETTINGS_MANAGE = "settings.manage"
 
     AUDIT_VIEW = "audit.view"
+
+    APPROVALS_VIEW = "approvals.view"
+    APPROVALS_DECIDE = "approvals.decide"
+    APPROVALS_MANAGE = "approvals.manage"
+    NOTIFICATIONS_VIEW = "notifications.view"
+    APPROVALS_REQUEST = "approvals.request"
+
+    FINANCE_TASKS_VIEW = "finance_tasks.view"
+    FINANCE_TASKS_CREATE = "finance_tasks.create"
+    FINANCE_TASKS_CONFIRM = "finance_tasks.confirm"
 
     WORKFLOW_SALES_VIEW = "workflow.sales.view"
     WORKFLOW_SALES_CREATE = "workflow.sales.create"
@@ -115,9 +136,48 @@ PERMISSION_DEFINITIONS: list[dict[str, str]] = [
     {"code": PermissionCode.USERS_DELETE, "name": "Eliminar utilizadores", "module": "users"},
     {"code": PermissionCode.ROLES_MANAGE, "name": "Gerir perfis e permissoes", "module": "roles"},
     {"code": PermissionCode.DEVELOPMENTS_VIEW, "name": "Ver empreendimentos", "module": "developments"},
-    {"code": PermissionCode.DEVELOPMENTS_CREATE, "name": "Criar empreendimentos", "module": "developments"},
+    {
+        "code": PermissionCode.DEVELOPMENTS_CREATE,
+        "name": "Solicitar empreendimentos",
+        "module": "developments",
+    },
     {"code": PermissionCode.DEVELOPMENTS_UPDATE, "name": "Editar empreendimentos", "module": "developments"},
     {"code": PermissionCode.DEVELOPMENTS_DELETE, "name": "Eliminar empreendimentos", "module": "developments"},
+    {
+        "code": PermissionCode.DEVELOPMENTS_APPROVE,
+        "name": "Aprovar criação de empreendimentos (Zentra)",
+        "module": "platform",
+    },
+    {
+        "code": PermissionCode.PLATFORM_TENANTS_MANAGE,
+        "name": "Gerir tenants da plataforma",
+        "module": "platform",
+    },
+    {
+        "code": PermissionCode.PLATFORM_ORGANIZATIONS_MANAGE,
+        "name": "Gerir organizações da plataforma",
+        "module": "platform",
+    },
+    {
+        "code": PermissionCode.PLATFORM_WORKSPACES_MANAGE,
+        "name": "Gerir workspaces da plataforma",
+        "module": "platform",
+    },
+    {
+        "code": PermissionCode.PLATFORM_LICENSING_MANAGE,
+        "name": "Gerir licenciamento Zentra",
+        "module": "platform",
+    },
+    {
+        "code": PermissionCode.PLATFORM_BRANDING_OWN,
+        "name": "Propriedade de branding da plataforma",
+        "module": "platform",
+    },
+    {
+        "code": PermissionCode.PLATFORM_LIMITS_BYPASS,
+        "name": "Ignorar limites da plataforma",
+        "module": "platform",
+    },
     {"code": PermissionCode.CLIENTS_VIEW, "name": "Ver clientes", "module": "clients"},
     {"code": PermissionCode.CLIENTS_CREATE, "name": "Criar clientes", "module": "clients"},
     {"code": PermissionCode.CLIENTS_UPDATE, "name": "Editar clientes", "module": "clients"},
@@ -167,7 +227,16 @@ PERMISSION_DEFINITIONS: list[dict[str, str]] = [
     {"code": PermissionCode.SERVICES_CLOSE, "name": "Concluir servicos pos-venda", "module": "services"},
     {"code": PermissionCode.REPORTS_VIEW, "name": "Ver relatorios", "module": "reports"},
     {"code": PermissionCode.SETTINGS_VIEW, "name": "Ver configuracoes", "module": "settings"},
+    {"code": PermissionCode.SETTINGS_MANAGE, "name": "Gerir configuracao da empresa", "module": "settings"},
     {"code": PermissionCode.AUDIT_VIEW, "name": "Ver auditoria", "module": "audit"},
+    {"code": PermissionCode.APPROVALS_VIEW, "name": "Ver aprovações", "module": "approvals"},
+    {"code": PermissionCode.APPROVALS_DECIDE, "name": "Aprovar ou rejeitar pedidos", "module": "approvals"},
+    {"code": PermissionCode.APPROVALS_MANAGE, "name": "Gerir políticas de aprovação", "module": "approvals"},
+    {"code": PermissionCode.NOTIFICATIONS_VIEW, "name": "Ver notificações", "module": "notifications"},
+    {"code": PermissionCode.APPROVALS_REQUEST, "name": "Submeter pedidos de aprovação", "module": "approvals"},
+    {"code": PermissionCode.FINANCE_TASKS_VIEW, "name": "Ver tarefas financeiras", "module": "finance"},
+    {"code": PermissionCode.FINANCE_TASKS_CREATE, "name": "Criar tarefas financeiras (handoff)", "module": "finance"},
+    {"code": PermissionCode.FINANCE_TASKS_CONFIRM, "name": "Confirmar tarefas financeiras (Caixa)", "module": "finance"},
     {"code": PermissionCode.WORKFLOW_SALES_VIEW, "name": "Ver fluxos de venda", "module": "workflow"},
     {"code": PermissionCode.WORKFLOW_SALES_CREATE, "name": "Iniciar fluxos de venda", "module": "workflow"},
     {"code": PermissionCode.WORKFLOW_SALES_TRANSITION, "name": "Transicionar fluxos de venda", "module": "workflow"},
@@ -197,9 +266,14 @@ PERMISSION_DEFINITIONS: list[dict[str, str]] = [
 
 ROLE_DEFINITIONS: list[dict[str, str]] = [
     {
+        "code": RoleCode.PLATFORM_ADMIN,
+        "name": "Administrador Zentra",
+        "description": "Administração da plataforma Zentra (não é papel de cliente)",
+    },
+    {
         "code": RoleCode.ADMINISTRADOR,
         "name": "Administrador",
-        "description": "Acesso total ao sistema",
+        "description": "Administrador do tenant (cliente) — sem poderes de plataforma",
     },
     {
         "code": RoleCode.DIRETOR,
@@ -234,7 +308,25 @@ ROLE_DEFINITIONS: list[dict[str, str]] = [
 ]
 
 ROLE_PERMISSIONS: dict[RoleCode, list[PermissionCode]] = {
-    RoleCode.ADMINISTRADOR: list(PermissionCode),
+    RoleCode.PLATFORM_ADMIN: [
+        PermissionCode.DASHBOARD_VIEW,
+        PermissionCode.DEVELOPMENTS_VIEW,
+        PermissionCode.DEVELOPMENTS_APPROVE,
+        PermissionCode.APPROVALS_VIEW,
+        PermissionCode.APPROVALS_DECIDE,
+        PermissionCode.APPROVALS_MANAGE,
+        PermissionCode.AUDIT_VIEW,
+        PermissionCode.PLATFORM_TENANTS_MANAGE,
+        PermissionCode.PLATFORM_ORGANIZATIONS_MANAGE,
+        PermissionCode.PLATFORM_WORKSPACES_MANAGE,
+        PermissionCode.PLATFORM_LICENSING_MANAGE,
+        PermissionCode.PLATFORM_BRANDING_OWN,
+        PermissionCode.PLATFORM_LIMITS_BYPASS,
+        PermissionCode.USERS_VIEW,
+        PermissionCode.ROLES_MANAGE,
+    ],
+    # Filled after PLATFORM_PERMISSION_CODES is defined — see end of module.
+    RoleCode.ADMINISTRADOR: [],
     RoleCode.DIRETOR: [],  # preenchido abaixo via GERENTE +
     RoleCode.GERENTE: [
         PermissionCode.DASHBOARD_VIEW,
@@ -291,7 +383,16 @@ ROLE_PERMISSIONS: dict[RoleCode, list[PermissionCode]] = {
         PermissionCode.SERVICES_CLOSE,
         PermissionCode.REPORTS_VIEW,
         PermissionCode.SETTINGS_VIEW,
+        PermissionCode.SETTINGS_MANAGE,
         PermissionCode.AUDIT_VIEW,
+        PermissionCode.APPROVALS_VIEW,
+        PermissionCode.APPROVALS_DECIDE,
+        PermissionCode.APPROVALS_MANAGE,
+        PermissionCode.APPROVALS_REQUEST,
+        PermissionCode.NOTIFICATIONS_VIEW,
+        PermissionCode.FINANCE_TASKS_VIEW,
+        PermissionCode.FINANCE_TASKS_CREATE,
+        PermissionCode.FINANCE_TASKS_CONFIRM,
         PermissionCode.WORKFLOW_SALES_VIEW,
         PermissionCode.WORKFLOW_SALES_CREATE,
         PermissionCode.WORKFLOW_SALES_TRANSITION,
@@ -333,7 +434,7 @@ ROLE_PERMISSIONS: dict[RoleCode, list[PermissionCode]] = {
         PermissionCode.CONTRACTS_UPDATE,
         PermissionCode.RECEIVABLES_VIEW,
         PermissionCode.PAYMENTS_VIEW,
-        PermissionCode.PAYMENTS_CREATE,
+        # Sales never registers payments — only Finance Task / Caixa.
         PermissionCode.RECEIPTS_VIEW,
         PermissionCode.DOCUMENTS_VIEW,
         PermissionCode.DOCUMENTS_CREATE,
@@ -342,14 +443,21 @@ ROLE_PERMISSIONS: dict[RoleCode, list[PermissionCode]] = {
         PermissionCode.SERVICES_VIEW,
         PermissionCode.SERVICES_CREATE,
         PermissionCode.REPORTS_VIEW,
+        PermissionCode.NOTIFICATIONS_VIEW,
+        PermissionCode.FINANCE_TASKS_VIEW,
+        PermissionCode.FINANCE_TASKS_CREATE,
         PermissionCode.WORKFLOW_SALES_VIEW,
         PermissionCode.WORKFLOW_SALES_CREATE,
         PermissionCode.WORKFLOW_SALES_TRANSITION,
         PermissionCode.WORKFLOW_SALES_TRANSITION_DELIVERY,
+        # Comercial may *request* sale cancel; ApprovalGateway + policy enforce gerente decide.
+        PermissionCode.WORKFLOW_SALES_CANCEL,
         PermissionCode.DEALS_VIEW,
         PermissionCode.RESERVATIONS_VIEW,
         PermissionCode.RESERVATIONS_CREATE,
         PermissionCode.RESERVATIONS_CANCEL,
+        PermissionCode.APPROVALS_VIEW,
+        PermissionCode.APPROVALS_REQUEST,
     ],
     RoleCode.CAIXA: [
         PermissionCode.DASHBOARD_VIEW,
@@ -366,8 +474,13 @@ ROLE_PERMISSIONS: dict[RoleCode, list[PermissionCode]] = {
         PermissionCode.RECEIPTS_CREATE,
         PermissionCode.REPORTS_VIEW,
         PermissionCode.DOCUMENTS_VIEW,
+        PermissionCode.NOTIFICATIONS_VIEW,
+        PermissionCode.FINANCE_TASKS_VIEW,
+        PermissionCode.FINANCE_TASKS_CONFIRM,
         PermissionCode.WORKFLOW_SALES_VIEW,
         PermissionCode.WORKFLOW_SALES_TRANSITION_FINANCIAL,
+        PermissionCode.APPROVALS_VIEW,
+        PermissionCode.APPROVALS_REQUEST,
     ],
     RoleCode.FINANCEIRO: [
         PermissionCode.DASHBOARD_VIEW,
@@ -379,14 +492,21 @@ ROLE_PERMISSIONS: dict[RoleCode, list[PermissionCode]] = {
         PermissionCode.PAYMENTS_REVERSE,
         PermissionCode.RECEIPTS_VIEW,
         PermissionCode.RECEIPTS_CREATE,
+        PermissionCode.RECEIPTS_CANCEL,
         PermissionCode.REPORTS_VIEW,
+        PermissionCode.FINANCE_TASKS_VIEW,
+        PermissionCode.FINANCE_TASKS_CONFIRM,
         PermissionCode.WORKFLOW_SALES_VIEW,
         PermissionCode.WORKFLOW_SALES_TRANSITION_FINANCIAL,
+        PermissionCode.APPROVALS_VIEW,
+        PermissionCode.APPROVALS_DECIDE,
+        PermissionCode.APPROVALS_REQUEST,
     ],
     RoleCode.JURIDICO: [
         PermissionCode.DASHBOARD_VIEW,
         PermissionCode.CONTRACTS_VIEW,
         PermissionCode.CONTRACTS_UPDATE,
+        PermissionCode.CONTRACTS_CANCEL,
         PermissionCode.DOCUMENTS_VIEW,
         PermissionCode.DOCUMENTS_CREATE,
         PermissionCode.DOCUMENTS_EDIT,
@@ -399,7 +519,42 @@ ROLE_PERMISSIONS: dict[RoleCode, list[PermissionCode]] = {
         PermissionCode.REPORTS_VIEW,
         PermissionCode.WORKFLOW_SALES_VIEW,
         PermissionCode.WORKFLOW_SALES_TRANSITION_DELIVERY,
+        PermissionCode.APPROVALS_VIEW,
+        PermissionCode.APPROVALS_REQUEST,
     ],
 }
 
 ROLE_PERMISSIONS[RoleCode.DIRETOR] = list(ROLE_PERMISSIONS[RoleCode.GERENTE])
+
+# Permissions owned exclusively by Zentra Platform — never granted to customer roles.
+PLATFORM_PERMISSION_CODES: frozenset[PermissionCode] = frozenset(
+    {
+        PermissionCode.DEVELOPMENTS_APPROVE,
+        PermissionCode.PLATFORM_TENANTS_MANAGE,
+        PermissionCode.PLATFORM_ORGANIZATIONS_MANAGE,
+        PermissionCode.PLATFORM_WORKSPACES_MANAGE,
+        PermissionCode.PLATFORM_LICENSING_MANAGE,
+        PermissionCode.PLATFORM_BRANDING_OWN,
+        PermissionCode.PLATFORM_LIMITS_BYPASS,
+    }
+)
+
+PLATFORM_PERMISSION_CODE_VALUES: frozenset[str] = frozenset(
+    str(code) for code in PLATFORM_PERMISSION_CODES
+)
+
+
+def is_platform_permission(code: str | PermissionCode) -> bool:
+    return str(code) in PLATFORM_PERMISSION_CODE_VALUES
+
+
+def customer_permission_codes() -> list[PermissionCode]:
+    """All catalog permissions except Zentra platform capabilities."""
+    return [code for code in PermissionCode if code not in PLATFORM_PERMISSION_CODES]
+
+
+ROLE_PERMISSIONS[RoleCode.ADMINISTRADOR] = customer_permission_codes()
+
+
+def is_platform_admin_role(role_code: str | RoleCode | None) -> bool:
+    return str(role_code or '') == RoleCode.PLATFORM_ADMIN

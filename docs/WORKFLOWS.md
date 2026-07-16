@@ -1,5 +1,7 @@
 # Workflows — FGLC ERP
 
+> **Canonical:** [`docs/03_WORKFLOWS.md`](./03_WORKFLOWS.md) — complete workflow diagrams and RC1 paths.
+
 Documentação dos processos de negócio geridos pelo **Workflow Engine**.
 
 ---

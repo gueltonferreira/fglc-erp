@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Can } from '@/components/auth/Can'
 import { useConfirm } from '@/components/providers/ConfirmProvider'
 import { notify } from '@/lib/notify'
+import { invalidateGisMapQueries } from '@/modules/gis/hooks/useDevelopmentMap'
 import { reservationService } from '@/services/reservations'
 import type { Reservation } from '@/types/reservation'
 import { PERMISSIONS } from '@/types/auth'
@@ -36,6 +37,8 @@ export function ReservationsPage() {
     onSuccess: () => {
       notify.success('Reserva cancelada')
       void queryClient.invalidateQueries({ queryKey: ['reservations'] })
+      void queryClient.invalidateQueries({ queryKey: ['lots'] })
+      invalidateGisMapQueries(queryClient)
     },
     onError: () => notify.error('Não foi possível cancelar a reserva'),
   })

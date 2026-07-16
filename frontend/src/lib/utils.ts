@@ -1,20 +1,18 @@
 import { clsx, type ClassValue } from 'clsx'
 import { twMerge } from 'tailwind-merge'
 
+import { APP_CURRENCY, APP_LOCALE, formatMetical } from '@/lib/locale'
+
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }
 
-export function formatCurrency(value: number, currency = 'AOA') {
-  return new Intl.NumberFormat('pt-PT', {
-    style: 'currency',
-    currency,
-    maximumFractionDigits: 0,
-  }).format(value)
+export function formatCurrency(value: number, _currency = APP_CURRENCY) {
+  return formatMetical(value)
 }
 
 export function formatNumber(value: number) {
-  return new Intl.NumberFormat('pt-PT').format(value)
+  return new Intl.NumberFormat(APP_LOCALE).format(value)
 }
 
 export function getInitials(name?: string) {

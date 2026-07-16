@@ -20,7 +20,9 @@ class LeadBase(BaseModel):
 
 
 class LeadCreate(LeadBase):
-    pass
+    """client_id opcional: associa imediatamente um cliente existente ao lead."""
+
+    client_id: UUID | None = None
 
 
 class LeadUpdate(BaseModel):

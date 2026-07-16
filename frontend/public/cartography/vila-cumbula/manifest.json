@@ -1,0 +1,26 @@
+{
+  "development": "Vila Cumbula",
+  "phase": "1.5",
+  "crs_display": "pixel",
+  "crs_source": "EPSG:32737",
+  "image_size": [
+    6936,
+    4776
+  ],
+  "layers": {
+    "limites": 12186,
+    "ruas": 3842,
+    "lotes": 180682,
+    "areas-irregulares": 40,
+    "rotulos-lotes": 0
+  },
+  "lot_cells": 1089,
+  "assets": [
+    "raster.png",
+    "planta.svg",
+    "georef.json",
+    "layers.json",
+    "lot-cells.json",
+    "source.pdf"
+  ]
+}

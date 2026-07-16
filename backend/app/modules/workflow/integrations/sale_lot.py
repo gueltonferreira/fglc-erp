@@ -274,6 +274,25 @@ class SaleLotContractLifecycleEffect:
         elif payload.to_state == SaleLotState.PAID_OFF:
             await ContractService.mark_paid_off(db, contract)
         elif payload.to_state == SaleLotState.CANCELLED:
+            from uuid import UUID
+
+            from app.modules.finance_tasks.services import FinanceTaskService
+
+            reason = (payload.observations or 'Cancelamento de venda').strip()
+            actor_id = None
+            if payload.metadata and payload.metadata.get('actor_id'):
+                try:
+                    actor_id = UUID(str(payload.metadata['actor_id']))
+                except (TypeError, ValueError):
+                    actor_id = None
+            if actor_id is None:
+                actor_id = instance.owner_id
+            await FinanceTaskService.cancel_pending_for_workflow(
+                db, instance.id, user_id=actor_id, reason=reason
+            )
+            await ContractService.rollback_payments_for_cancel(
+                db, contract, user_id=actor_id, reason=reason
+            )
             await ContractService.cancel_contract(db, contract)
 
 
@@ -296,6 +315,21 @@ class SaleLotLotSyncEffect:
             lot.status = 'reserved'
         elif payload.to_state == SaleLotState.CONTRACT_SIGNED and from_state == SaleLotState.PAID_OFF:
             # Caminho quitação total: contrato após quitado mantém lote vendido no mapa
+            from app.platform.invariants.compat import run_or_workflow
+            from app.platform.invariants.context import InvariantContext
+            from app.platform.invariants.engine import InvariantEngine
+            from app.platform.invariants.operations import InvariantOperation
+
+            await run_or_workflow(
+                InvariantEngine.assert_operation(
+                    db,
+                    InvariantOperation.LOT_MARK_SOLD,
+                    InvariantContext(
+                        lot_id=lot.id,
+                        contract_id=instance.contract_id,
+                    ),
+                )
+            )
             lot.status = 'sold'
         elif payload.to_state in {
             SaleLotState.ENTRADA_RECEBIDA,
@@ -305,12 +339,42 @@ class SaleLotLotSyncEffect:
         }:
             lot.status = 'in_payment'
         elif payload.to_state == SaleLotState.PAID_OFF:
+            from app.platform.invariants.compat import run_or_workflow
+            from app.platform.invariants.context import InvariantContext
+            from app.platform.invariants.engine import InvariantEngine
+            from app.platform.invariants.operations import InvariantOperation
+
+            await run_or_workflow(
+                InvariantEngine.assert_operation(
+                    db,
+                    InvariantOperation.LOT_MARK_SOLD,
+                    InvariantContext(
+                        lot_id=lot.id,
+                        contract_id=instance.contract_id,
+                    ),
+                )
+            )
             lot.status = 'sold'
         elif payload.to_state in {
             SaleLotState.LOT_DELIVERED,
             SaleLotState.DOCUMENTATION,
             SaleLotState.COMPLETED,
         }:
+            from app.platform.invariants.compat import run_or_workflow
+            from app.platform.invariants.context import InvariantContext
+            from app.platform.invariants.engine import InvariantEngine
+            from app.platform.invariants.operations import InvariantOperation
+
+            await run_or_workflow(
+                InvariantEngine.assert_operation(
+                    db,
+                    InvariantOperation.LOT_MARK_SOLD,
+                    InvariantContext(
+                        lot_id=lot.id,
+                        contract_id=instance.contract_id,
+                    ),
+                )
+            )
             lot.status = 'sold'
         elif payload.to_state == SaleLotState.CANCELLED:
             if from_state in {

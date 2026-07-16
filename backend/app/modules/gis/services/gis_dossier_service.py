@@ -21,7 +21,7 @@ from app.modules.gis.schemas.gis import (
     GisDossierTimelineItem,
     GisLotDossier,
 )
-from app.modules.gis.services.geometry import parse_stored_coordinates, utm_to_wgs84
+from app.modules.gis.services.geometry import parse_stored_coordinates, parse_utm_zone, utm_to_wgs84
 from app.modules.workflow.definitions.registry import WorkflowDefinitionRegistry
 from app.modules.workflow.definitions.sale_lot import SALE_LOT_DEFINITION
 
@@ -268,7 +268,8 @@ class GisDossierService:
                 elif isinstance(gps, (list, tuple)) and len(gps) >= 2:
                     latitude, longitude = float(gps[0]), float(gps[1])
             if latitude is None and utm_e is not None and utm_n is not None:
-                latitude, longitude = utm_to_wgs84(utm_e, utm_n)
+                zone, southern = parse_utm_zone(development.gis_config if development else None)
+                latitude, longitude = utm_to_wgs84(utm_e, utm_n, zone=zone, southern=southern)
 
         label_parts = []
         if development:

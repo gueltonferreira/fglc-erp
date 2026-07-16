@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -21,26 +21,15 @@ class SqlAlchemyWorkflowRepository:
     async def next_reference_number(
         self, db: AsyncSession, *, prefix: str, workflow_type: str
     ) -> str:
-        year = datetime.now(UTC).year
-        await db.execute(text('SELECT pg_advisory_xact_lock(:key)'), {'key': int(f'3{year}')})
-        full_prefix = f'{prefix}-{year}-'
-        regex = f'^{prefix}-{year}-([0-9]+)$'
-        max_seq = (
-            await db.execute(
-                text(
-                    """
-                    SELECT COALESCE(
-                        MAX(CAST(regexp_replace(reference_number, :regex, '\\1') AS INTEGER)),
-                        0
-                    )
-                    FROM workflow_instances
-                    WHERE reference_number ~ :regex
-                    """
-                ),
-                {'regex': regex},
-            )
-        ).scalar_one()
-        return f'{full_prefix}{(max_seq + 1):04d}'
+        from app.core.sequence import allocate_yearly_code
+
+        return await allocate_yearly_code(
+            db,
+            table='workflow_instances',
+            column='reference_number',
+            code_prefix=prefix,
+            lock_namespace=3,
+        )
 
     async def get_by_id(self, db: AsyncSession, instance_id: UUID) -> WorkflowInstance | None:
         result = await db.execute(
@@ -223,7 +212,7 @@ class WorkflowAuditAdapter:
 
 
 class WorkflowEventDispatcher:
-    """Publicador síncrono com persistência (outbox) — preparado para notificações."""
+    """Publicador síncrono com persistência (outbox) + notificações in-app."""
 
     async def publish(self, db: AsyncSession, event) -> None:
         db.add(
@@ -237,6 +226,12 @@ class WorkflowEventDispatcher:
             )
         )
         await db.flush()
+        # Deliver durable in-app notifications for Lot Sale transitions.
+        from app.modules.workflow.infrastructure.events.notification_handlers import (
+            handle_workflow_event,
+        )
+
+        await handle_workflow_event(db, event)
 
     @staticmethod
     def _serialize(event) -> dict:

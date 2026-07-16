@@ -1,5 +1,7 @@
 from uuid import UUID
 
+from decimal import Decimal
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -8,6 +10,7 @@ from app.core.database import get_db
 from app.core.permissions import PermissionCode
 from app.schemas.common import MessageResponse, PaginatedResponse
 from app.schemas.lot import LotCreate, LotListResponse, LotUpdate
+from app.modules.gis.services.geometry import parse_stored_coordinates
 from app.services.lot_service import LotService
 
 router = APIRouter(prefix='/lots', tags=['Lots'])
@@ -32,6 +35,7 @@ def _to_response(lot) -> LotListResponse:
         updated_at=lot.updated_at,
         development_name=lot.development.name if lot.development else None,
         development_code=lot.development.code if lot.development else None,
+        has_geometry=parse_stored_coordinates(lot.coordinates) is not None,
     )
 
 
@@ -90,12 +94,54 @@ async def create_lot(
 async def update_lot(
     lot_id: UUID,
     payload: LotUpdate,
-    _auth=Depends(require_permission(PermissionCode.LOTS_UPDATE)),
+    auth=Depends(require_permission(PermissionCode.LOTS_UPDATE)),
     db: AsyncSession = Depends(get_db),
 ):
+    from app.modules.approvals.constants import OperationCode
+    from app.modules.approvals.http import (
+        gateway_pending_response,
+        is_auto_executed,
+        is_pending,
+        raise_if_gateway_denied,
+    )
+    from app.modules.approvals.services.gateway import ApprovalGateway
+
     lot = await LotService.get_by_id(db, lot_id)
     if not lot:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail='Lote não encontrado')
+
+    updates = payload.model_dump(exclude_unset=True)
+    if 'price' in updates:
+        new_price = Decimal(str(updates['price']))
+        if new_price != lot.price:
+            gateway = await ApprovalGateway.submit(
+                db,
+                operation_code=OperationCode.PRICE_CHANGE,
+                subject_type='lot',
+                subject_id=lot_id,
+                payload={
+                    'old_price': str(lot.price),
+                    'new_price': str(new_price),
+                    'updates': {
+                        k: str(v) if isinstance(v, Decimal) else v
+                        for k, v in updates.items()
+                    },
+                },
+                requested_by=auth.user,
+                metadata={
+                    'lot_number': lot.lot_number,
+                    'development_id': str(lot.development_id),
+                },
+                context={'amount': float(new_price)},
+                amount=new_price,
+            )
+            raise_if_gateway_denied(gateway)
+            if is_pending(gateway):
+                await db.commit()
+                return gateway_pending_response(gateway)
+            if not is_auto_executed(gateway):
+                raise HTTPException(status_code=500, detail='Estado de gateway inesperado')
+
     try:
         lot = await LotService.update(db, lot, payload)
     except ValueError as exc:

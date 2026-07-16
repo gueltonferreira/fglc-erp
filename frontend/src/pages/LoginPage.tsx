@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type FormEvent } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useNavigate } from 'react-router-dom'
@@ -37,16 +37,40 @@ export function LoginPage() {
   const onSubmit = async (data: LoginFormData) => {
     setError(null)
     try {
-      await login(data)
+      const user = await login(data)
       notify.success('Sessão iniciada', 'Bem-vindo ao FGLC ERP.')
-      navigate('/dashboard')
+      navigate(user.must_change_password ? '/change-password' : '/dashboard')
     } catch (err) {
-      if (isAxiosError(err) && err.response?.status === 401) {
-        setError('E-mail ou palavra-passe inválidos.')
+      if (isAxiosError(err)) {
+        if (err.response?.status === 401) {
+          setError('E-mail ou palavra-passe inválidos.')
+        } else if (err.response?.status === 423) {
+          setError('Conta temporariamente bloqueada. Tente novamente mais tarde.')
+        } else if (err.response?.status === 403) {
+          setError('Utilizador sem perfil atribuído.')
+        } else {
+          setError('Erro ao iniciar sessão. Tente novamente.')
+        }
       } else {
         setError('Erro ao iniciar sessão. Tente novamente.')
       }
     }
+  }
+
+  /** Prefer DOM FormData so Enter/automation submit uses what is typed in the inputs,
+   * even if React Hook Form state lagged a synthetic key event. */
+  const onNativeSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const fd = new FormData(event.currentTarget)
+    const parsed = loginSchema.safeParse({
+      email: String(fd.get('email') ?? ''),
+      password: String(fd.get('password') ?? ''),
+    })
+    if (!parsed.success) {
+      void handleSubmit(onSubmit)(event)
+      return
+    }
+    void onSubmit(parsed.data)
   }
 
   return (
@@ -111,7 +135,7 @@ export function LoginPage() {
               </div>
             )}
 
-            <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
+            <form onSubmit={onNativeSubmit} className="space-y-5">
               <div className="space-y-2">
                 <Label htmlFor="email">E-mail</Label>
                 <Input
@@ -146,14 +170,6 @@ export function LoginPage() {
                 Entrar
               </Button>
             </form>
-
-            <p className="mt-6 text-center text-xs text-muted-foreground">Utilizadores de demonstração</p>
-            <div className="mt-3 space-y-1.5 rounded-lg bg-muted/60 p-4 text-xs text-muted-foreground">
-              <p><strong className="text-foreground">Administrador:</strong> admin@fglc.com / Admin@123</p>
-              <p><strong className="text-foreground">Gerente:</strong> gerente@fglc.com / Gerente@123</p>
-              <p><strong className="text-foreground">Comercial:</strong> comercial@fglc.com / Comercial@123</p>
-              <p><strong className="text-foreground">Caixa:</strong> caixa@fglc.com / Caixa@123</p>
-            </div>
           </div>
         </motion.div>
       </div>

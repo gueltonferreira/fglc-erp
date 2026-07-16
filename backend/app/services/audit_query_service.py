@@ -2,6 +2,7 @@ from uuid import UUID
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import joinedload
 
 from app.models.real_estate import AuditLog
 
@@ -17,7 +18,11 @@ class AuditQueryService:
         entity_id: UUID | None = None,
         action: str | None = None,
     ) -> tuple[list[AuditLog], int]:
-        query = select(AuditLog).order_by(AuditLog.created_at.desc())
+        query = (
+            select(AuditLog)
+            .options(joinedload(AuditLog.user))
+            .order_by(AuditLog.created_at.desc())
+        )
         if entity_name:
             query = query.where(AuditLog.entity_name == entity_name)
         if entity_id:

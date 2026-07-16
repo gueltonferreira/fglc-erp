@@ -3,6 +3,7 @@ from app.schemas.dashboard import DashboardStatsResponse, DealStateCount
 
 def test_dashboard_stats_schema_includes_sales_metrics():
     payload = DashboardStatsResponse(
+        scope='company',
         developments_count=1,
         clients_count=2,
         lots_total=10,

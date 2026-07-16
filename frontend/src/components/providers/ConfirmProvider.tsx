@@ -22,6 +22,8 @@ interface ConfirmOptions {
   title: string
   description?: string
   confirmText?: string
+  /** @deprecated use confirmText */
+  confirmLabel?: string
   cancelText?: string
   destructive?: boolean
 }
@@ -33,7 +35,7 @@ const ConfirmContext = createContext<ConfirmFn | undefined>(undefined)
 export function ConfirmProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false)
   const [options, setOptions] = useState<ConfirmOptions | null>(null)
-  const resolver = useRef<(value: boolean) => void>()
+  const resolver = useRef<((value: boolean) => void) | undefined>(undefined)
 
   const confirm = useCallback<ConfirmFn>((opts) => {
     setOptions(opts)
@@ -79,7 +81,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
               variant={options?.destructive ? 'destructive' : 'default'}
               onClick={() => handleResolve(true)}
             >
-              {options?.confirmText ?? 'Confirmar'}
+              {options?.confirmText ?? options?.confirmLabel ?? 'Confirmar'}
             </Button>
           </DialogFooter>
         </DialogContent>

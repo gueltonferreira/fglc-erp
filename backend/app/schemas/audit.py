@@ -7,6 +7,7 @@ from pydantic import BaseModel
 class AuditLogResponse(BaseModel):
     id: UUID
     user_id: UUID | None
+    user_name: str | None = None
     action: str
     entity_name: str
     entity_id: UUID | None

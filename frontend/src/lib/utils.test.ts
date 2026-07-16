@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { cn, formatNumber, getInitials } from './utils'
+import { cn, formatCurrency, formatNumber, getInitials } from './utils'
 
 describe('cn', () => {
   it('merges class names', () => {
@@ -33,5 +33,12 @@ describe('getInitials', () => {
 describe('formatNumber', () => {
   it('formats an integer without decimals', () => {
     expect(formatNumber(1000)).toContain('1')
+  })
+})
+
+describe('formatCurrency', () => {
+  it('formats values with the Mt symbol', () => {
+    expect(formatCurrency(25_000)).toBe('25\u00a0000 Mt')
+    expect(formatCurrency(1_000_000)).toMatch(/1[\s\u00a0]?000[\s\u00a0]?000 Mt$/)
   })
 })

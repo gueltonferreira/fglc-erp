@@ -22,6 +22,7 @@ class ReceiptService:
         skip: int = 0,
         limit: int = 50,
         search: str | None = None,
+        seller_id: UUID | None = None,
     ) -> tuple[list[ReceiptListItem], int]:
         query = (
             select(Receipt)
@@ -31,6 +32,8 @@ class ReceiptService:
             .order_by(Receipt.issued_at.desc())
         )
         query = ReceiptService._active(query)
+        if seller_id:
+            query = query.where(Contract.seller_id == seller_id)
         if search:
             term = f'%{search.strip()}%'
             query = query.where(
@@ -117,6 +120,19 @@ class ReceiptService:
         *,
         user_id: UUID | None,
     ) -> Receipt:
+        from app.platform.invariants.compat import run_or_workflow
+        from app.platform.invariants.context import InvariantContext
+        from app.platform.invariants.engine import InvariantEngine
+        from app.platform.invariants.operations import InvariantOperation
+
+        await run_or_workflow(
+            InvariantEngine.assert_operation(
+                db,
+                InvariantOperation.RECEIPT_CANCEL,
+                InvariantContext(receipt_id=receipt_id, user_id=user_id),
+            )
+        )
+
         receipt = (
             await db.execute(
                 select(Receipt)

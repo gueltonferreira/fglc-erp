@@ -2,12 +2,13 @@ import { compactSteps, getSaleStepIndex, stepTone, stepToneClass } from '@/lib/s
 
 interface SaleProgressStepperProps {
   currentState: string
+  paymentPath?: import('@/lib/workflow-path').SalePaymentPath
 }
 
-export function SaleProgressStepper({ currentState }: SaleProgressStepperProps) {
+export function SaleProgressStepper({ currentState, paymentPath = 'partial' }: SaleProgressStepperProps) {
   const cancelled = currentState === 'cancelled'
-  const currentIndex = getSaleStepIndex(currentState)
-  const steps = compactSteps()
+  const currentIndex = getSaleStepIndex(currentState, paymentPath)
+  const steps = compactSteps(paymentPath)
 
   return (
     <div className="overflow-x-auto pb-2">

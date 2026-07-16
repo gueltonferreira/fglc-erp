@@ -1,5 +1,6 @@
 import { useNavigate } from 'react-router-dom'
 import { Bell, LogOut, Menu, Search, Settings, User as UserIcon } from 'lucide-react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -21,15 +22,36 @@ import { useSidebar } from '@/contexts/SidebarContext'
 import { useCommandMenu } from '@/components/providers/CommandMenuProvider'
 import { useConfirm } from '@/components/providers/ConfirmProvider'
 import { notify } from '@/lib/notify'
+import { formatDateTime } from '@/lib/locale'
 import { getInitials } from '@/lib/utils'
-import { ROLE_LABELS } from '@/types/auth'
+import { notificationsService } from '@/services/notifications'
+import { PERMISSIONS, ROLE_LABELS } from '@/types/auth'
 
 export function Navbar() {
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const { toggleMobile, toggleCollapsed } = useSidebar()
   const { setOpen } = useCommandMenu()
-  const { user, role, logout } = useAuth()
+  const { user, role, logout, hasPermission } = useAuth()
   const confirm = useConfirm()
+  const canViewNotifications = hasPermission(PERMISSIONS.NOTIFICATIONS_VIEW)
+
+  const { data: notifications } = useQuery({
+    queryKey: ['notifications', 'navbar'],
+    queryFn: () => notificationsService.list({ limit: 15 }),
+    enabled: canViewNotifications,
+    refetchInterval: 60_000,
+  })
+
+  const markReadMutation = useMutation({
+    mutationFn: (id: string) => notificationsService.markRead(id),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['notifications'] })
+    },
+  })
+
+  const items = notifications?.items ?? []
+  const unreadCount = items.filter((n) => !n.is_read).length
 
   const handleLogout = async () => {
     const ok = await confirm({
@@ -41,6 +63,15 @@ export function Navbar() {
     await logout()
     notify.success('Sessão terminada')
     navigate('/login')
+  }
+
+  const openNotification = (id: string, entityType: string | null, entityId: string | null) => {
+    if (!items.find((n) => n.id === id)?.is_read) {
+      markReadMutation.mutate(id)
+    }
+    if (entityType === 'workflow_instance' && entityId) {
+      navigate(`/sales/${entityId}`)
+    }
   }
 
   return (
@@ -88,20 +119,45 @@ export function Navbar() {
 
         <QuickActions />
 
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" aria-label="Notificações">
-              <Bell className="h-5 w-5" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-80">
-            <DropdownMenuLabel>Notificações</DropdownMenuLabel>
-            <DropdownMenuSeparator />
-            <div className="px-3 py-6 text-center text-sm text-muted-foreground">
-              Sem notificações no momento.
-            </div>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        {canViewNotifications ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon" aria-label="Notificações" className="relative">
+                <Bell className="h-5 w-5" />
+                {unreadCount > 0 ? (
+                  <span className="absolute right-1.5 top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-medium text-destructive-foreground">
+                    {unreadCount > 9 ? '9+' : unreadCount}
+                  </span>
+                ) : null}
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-80">
+              <DropdownMenuLabel>Notificações</DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              {items.length === 0 ? (
+                <div className="px-3 py-6 text-center text-sm text-muted-foreground">
+                  Sem notificações no momento.
+                </div>
+              ) : (
+                items.map((n) => (
+                  <DropdownMenuItem
+                    key={n.id}
+                    className="flex cursor-pointer flex-col items-start gap-0.5 py-2"
+                    onClick={() => openNotification(n.id, n.entity_type, n.entity_id)}
+                  >
+                    <span className={`text-sm ${n.is_read ? 'font-normal' : 'font-medium'}`}>
+                      {n.title}
+                    </span>
+                    <span className="line-clamp-2 text-xs text-muted-foreground">{n.body}</span>
+                    <span className="text-[10px] text-muted-foreground">
+                      {formatDateTime(n.created_at)}
+                    </span>
+                  </DropdownMenuItem>
+                ))
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : null}
 
         <ThemeToggle />
 
@@ -129,13 +185,13 @@ export function Navbar() {
               </div>
             )}
             <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => navigate('/settings')}>
+            <DropdownMenuItem onClick={() => navigate('/profile')}>
               <UserIcon />
               Perfil
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => navigate('/settings')}>
+            <DropdownMenuItem onClick={() => navigate('/change-password')}>
               <Settings />
-              Configurações
+              Alterar palavra-passe
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem

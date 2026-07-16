@@ -29,6 +29,8 @@ ADMIN_PERMS = frozenset({
     'workflow.sales.transition.legal',
     'contracts.create',
     'payments.create',
+    'finance_tasks.confirm',
+    'finance_tasks.create',
     'reservations.create',
 })
 

@@ -4,6 +4,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { Plus } from 'lucide-react'
+import { DEFAULT_COUNTRY } from '@/lib/locale'
 import { DataTable, type DataTableColumn } from '@/components/common/DataTable'
 import { PageHeader } from '@/components/common/PageHeader'
 import { RowActions } from '@/components/crud/RowActions'
@@ -78,18 +79,33 @@ export function DevelopmentsPage() {
 
   const saveMutation = useMutation({
     mutationFn: async (values: FormValues) => {
-      const payload = { ...values, country: 'Angola', is_active: true }
+      const payload = { ...values, country: DEFAULT_COUNTRY, is_active: true }
       if (editing) return developmentService.update(editing.id, payload)
       return developmentService.create(payload)
     },
-    onSuccess: () => {
+    onSuccess: (result) => {
       queryClient.invalidateQueries({ queryKey: ['developments'] })
-      notify.success(editing ? 'Empreendimento atualizado' : 'Empreendimento criado')
+      queryClient.invalidateQueries({ queryKey: ['approvals'] })
+      if (!editing && result && typeof result === 'object' && 'approval_status' in result) {
+        const pending = result as { reference_number?: string | null; message?: string }
+        notify.success(
+          pending.reference_number
+            ? `Pedido enviado para aprovação Zentra (${pending.reference_number})`
+            : 'Pedido de empreendimento enviado para aprovação Zentra',
+        )
+      } else {
+        notify.success(editing ? 'Empreendimento atualizado' : 'Empreendimento criado')
+      }
       setDialogOpen(false)
       setEditing(null)
       form.reset()
     },
-    onError: () => notify.error('Não foi possível guardar o empreendimento'),
+    onError: () =>
+      notify.error(
+        editing
+          ? 'Não foi possível guardar o empreendimento'
+          : 'Não foi possível solicitar o empreendimento',
+      ),
   })
 
   const deleteMutation = useMutation({
@@ -156,12 +172,12 @@ export function DevelopmentsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Empreendimentos"
-        description="Gestão dos empreendimentos imobiliários."
+        description="Gestão dos empreendimentos. Novos empreendimentos requerem aprovação Zentra."
         actions={
           <Can permission={PERMISSIONS.DEVELOPMENTS_CREATE}>
             <Button size="sm" onClick={openCreate}>
               <Plus className="h-4 w-4" />
-              Novo empreendimento
+              Solicitar empreendimento
             </Button>
           </Can>
         }
@@ -175,16 +191,24 @@ export function DevelopmentsPage() {
         loading={isLoading}
         getRowId={(d) => d.id}
         emptyTitle="Sem empreendimentos"
-        emptyDescription="Cadastre o primeiro empreendimento."
+        emptyDescription="Solicite o primeiro empreendimento para aprovação Zentra."
       />
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{editing ? 'Editar empreendimento' : 'Novo empreendimento'}</DialogTitle>
+            <DialogTitle>
+              {editing ? 'Editar empreendimento' : 'Solicitar empreendimento'}
+            </DialogTitle>
           </DialogHeader>
           <Form {...form}>
             <form onSubmit={form.handleSubmit((v) => saveMutation.mutate(v))} className="space-y-4">
+              {!editing && (
+                <p className="text-sm text-muted-foreground">
+                  O pedido fica pendente até um administrador Zentra (PLATFORM_ADMIN) aprovar.
+                  Administradores FGLC não podem criar empreendimentos directamente.
+                </p>
+              )}
               <div className="grid grid-cols-2 gap-4">
                 <FormField control={form.control} name="code" render={({ field }) => (
                   <FormItem><FormLabel>Código</FormLabel><FormControl><Input {...field} disabled={!!editing} /></FormControl><FormMessage /></FormItem>
@@ -220,7 +244,9 @@ export function DevelopmentsPage() {
               )} />
               <DialogFooter>
                 <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>Cancelar</Button>
-                <Button type="submit" loading={saveMutation.isPending}>Guardar</Button>
+                <Button type="submit" loading={saveMutation.isPending}>
+                  {editing ? 'Guardar' : 'Enviar para aprovação'}
+                </Button>
               </DialogFooter>
             </form>
           </Form>

@@ -4,10 +4,13 @@ export interface Lot {
   lot_number: string
   block: string | null
   lot_type: string
+  width: string | null
+  length: string | null
   area: string
   price: string
   status: string
   registry_number: string | null
+  has_geometry?: boolean
   coordinates: Record<string, unknown> | null
   notes: string | null
   created_at: string
@@ -21,6 +24,8 @@ export interface LotInput {
   lot_number: string
   block?: string
   lot_type?: string
+  width?: number
+  length?: number
   area: number
   price: number
   status?: string

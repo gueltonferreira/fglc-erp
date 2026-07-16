@@ -21,9 +21,12 @@ interface GoShortcut {
 
 const goShortcuts: GoShortcut[] = [
   { key: 'd', label: 'Dashboard', url: '/dashboard', permission: 'dashboard.view' },
+  { key: 'm', label: 'Mapa', url: '/map', permission: 'map.view' },
   { key: 'p', label: 'Pipeline', url: '/crm/pipeline', permission: 'leads.view' },
   { key: 'r', label: 'Leads', url: '/crm/leads', permission: 'leads.view' },
   { key: 'a', label: 'Agenda', url: '/crm/agenda', permission: 'crm.agenda.view' },
+  { key: 's', label: 'Negócios', url: '/sales', permission: 'workflow.sales.view' },
+  { key: 't', label: 'Contratos', url: '/contracts', permission: 'contracts.view' },
   { key: 'e', label: 'Empreendimentos', url: '/developments', permission: 'developments.view' },
   { key: 'c', label: 'Clientes', url: '/clients', permission: 'clients.view' },
   { key: 'l', label: 'Lotes', url: '/lots', permission: 'lots.view' },
@@ -43,7 +46,7 @@ export function KeyboardShortcutsProvider({ children }: { children: ReactNode })
   const { hasPermission } = useAuth()
   const [helpOpen, setHelpOpen] = useState(false)
   const pendingGo = useRef(false)
-  const goTimer = useRef<ReturnType<typeof setTimeout>>()
+  const goTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {

@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.modules.sales.schemas.finance_inputs import ContractCreate, PaymentRegister
 from app.modules.workflow.schemas.workflow import WorkflowInstanceResponse
+from app.modules.reservations.schemas.reservation import ReservationResponse
 
 __all__ = [
     'ContractCreate',
@@ -122,5 +123,6 @@ class SaleListResponse(BaseModel):
 
 class SaleDetailResponse(BaseModel):
     workflow: WorkflowInstanceResponse
+    reservation: ReservationResponse | None = None
     contract: ContractResponse | None = None
     summary: ContractSummaryResponse | None = None

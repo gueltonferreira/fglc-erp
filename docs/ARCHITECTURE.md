@@ -1,5 +1,7 @@
 # Arquitectura — FGLC ERP
 
+> **Canonical:** [`docs/01_ARCHITECTURE.md`](./01_ARCHITECTURE.md) — Zentra Platform architecture.
+
 Documentação da arquitectura **actual** do repositório.
 
 ---

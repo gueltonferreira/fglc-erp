@@ -42,6 +42,22 @@ from app.models.workflow import (
     WorkflowTransitionDocument,
 )
 from app.models.user import User
+from app.models.approvals import (
+    ApprovalDecision,
+    ApprovalDelegation,
+    ApprovalEscalationLevel,
+    ApprovalEscalationPath,
+    ApprovalExecution,
+    ApprovalOperation,
+    ApprovalPolicy,
+    ApprovalPolicyStep,
+    ApprovalRequest,
+    ApprovalRequestStep,
+)
+from app.models.company import CompanySettings
+from app.models.notification import Notification
+from app.models.finance_task import FinanceTask
+from app.models.tenant import Tenant
 
 __all__ = [
     "CommercialAgendaEvent",
@@ -51,6 +67,10 @@ __all__ = [
     "Lead",
     "AuditLog",
     "CashSession",
+    "CompanySettings",
+    "Notification",
+    "FinanceTask",
+    "Tenant",
     "FinancialEvent",
     "PaymentAllocation",
     "PaymentPlanTemplate",
@@ -79,4 +99,14 @@ __all__ = [
     "WorkflowTransition",
     "WorkflowTransitionDocument",
     "WorkflowEventLog",
+    "ApprovalOperation",
+    "ApprovalEscalationPath",
+    "ApprovalEscalationLevel",
+    "ApprovalPolicy",
+    "ApprovalPolicyStep",
+    "ApprovalDelegation",
+    "ApprovalRequest",
+    "ApprovalRequestStep",
+    "ApprovalDecision",
+    "ApprovalExecution",
 ]

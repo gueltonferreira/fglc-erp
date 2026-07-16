@@ -5,7 +5,7 @@ import { ChevronDown, PanelLeftClose, X } from 'lucide-react'
 import { Logo } from '@/components/common/Logo'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { navigation, type NavItem } from '@/config/navigation'
+import { navigation, type NavChildItem, type NavItem } from '@/config/navigation'
 import { useAuth } from '@/contexts/AuthContext'
 import { useSidebar } from '@/contexts/SidebarContext'
 import { cn } from '@/lib/utils'
@@ -102,8 +102,8 @@ function SidebarNavItem({
   onNavigate: () => void
 }) {
   const location = useLocation()
-  const hasChildren = !!item.children?.length
-  const childActive = hasChildren && item.children!.some((c) => location.pathname === c.url)
+  const hasChildren = Boolean(item.children?.length)
+  const childActive = hasChildren && item.children!.some((c: NavChildItem) => location.pathname === c.url)
   const [open, setOpen] = useState(location.pathname.startsWith(item.url) || childActive)
 
   const linkContent = (isActive: boolean) => (
@@ -116,7 +116,7 @@ function SidebarNavItem({
           onClick={(e) => {
             e.preventDefault()
             e.stopPropagation()
-            setOpen((prev) => !prev)
+            setOpen((prev: boolean) => !prev)
           }}
         />
       )}
@@ -171,7 +171,7 @@ function SidebarNavItem({
             transition={{ duration: 0.2 }}
             className="mt-1 space-y-1 overflow-hidden pl-4"
           >
-            {item.children!.map((child) => (
+            {item.children!.map((child: NavChildItem) => (
               <li key={child.url}>
                 <NavLink
                   to={child.url}

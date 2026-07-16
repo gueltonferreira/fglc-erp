@@ -116,6 +116,7 @@ class SaleDocumentationService:
 
     @staticmethod
     async def count_registered_for_workflow(db: AsyncSession, workflow_id: UUID) -> int:
+        """Conta documentos que desbloqueiam a conclusão (exclui documento de reserva)."""
         result = await db.execute(
             select(func.count())
             .select_from(SaleDocumentationItem)
@@ -123,6 +124,7 @@ class SaleDocumentationService:
                 SaleDocumentationItem.workflow_instance_id == workflow_id,
                 SaleDocumentationItem.deleted_at.is_(None),
                 SaleDocumentationItem.status.in_(('issued', 'reissued')),
+                SaleDocumentationItem.document_type != 'reservation',
             )
         )
         return int(result.scalar_one())
@@ -374,3 +376,21 @@ class SaleDocumentationService:
             )
         ).all()
         return {status: count for status, count in rows}
+
+    @staticmethod
+    async def get_attachment_file(
+        db: AsyncSession, attachment_id: UUID
+    ) -> tuple[Path, str, str | None]:
+        result = await db.execute(
+            select(SaleDocumentationAttachment).where(
+                SaleDocumentationAttachment.id == attachment_id,
+                SaleDocumentationAttachment.deleted_at.is_(None),
+            )
+        )
+        attachment = result.scalar_one_or_none()
+        if not attachment:
+            raise WorkflowNotFoundError('Anexo não encontrado')
+        full_path = Path(settings.upload_dir) / attachment.file_path
+        if not full_path.is_file():
+            raise WorkflowRuleViolationError('Ficheiro não encontrado no servidor')
+        return full_path, attachment.file_name, attachment.mime_type

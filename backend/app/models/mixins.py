@@ -1,7 +1,7 @@
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import DateTime, func
+from sqlalchemy import DateTime, ForeignKey, func
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -41,3 +41,18 @@ class TimestampMixin:
 
     def restore(self) -> None:
         self.deleted_at = None
+
+
+class TenantScopedMixin:
+    """Attach ``tenant_id`` so rows can be isolated per company.
+
+    New tenant-owned tables should include this mixin. Existing tables gain the
+    column via Alembic migrations as they are multi-tenant enabled.
+    """
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey('tenants.id', ondelete='RESTRICT'),
+        nullable=False,
+        index=True,
+    )

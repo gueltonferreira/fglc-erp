@@ -1,3 +1,15 @@
+export interface GisLatLng {
+  lat: number
+  lng: number
+}
+
+export interface GisLatLngBounds {
+  south: number
+  north: number
+  west: number
+  east: number
+}
+
 export interface GisPolygon {
   type: string
   coordinates: number[][][]
@@ -9,7 +21,11 @@ export interface GisLotObject {
   lot_number: string
   block: string | null
   polygon: GisPolygon | null
+  polygon_wgs84: GisPolygon | null
   centroid: number[] | null
+  centroid_wgs84: GisLatLng | null
+  width: string | null
+  length: string | null
   area: string
   status: string
   deal_id: string | null
@@ -41,12 +57,27 @@ export interface GisLayerState {
   visible: boolean
 }
 
+export interface DevelopmentMapRecord {
+  id: string
+  development_id: string
+  name: string
+  source_type: string
+  reference_file_path: string | null
+  lot_match_field: string
+  is_active: boolean
+  imported_at: string | null
+  notes: string | null
+}
+
 export interface GisMapData {
   development_id: string
   development_name: string
   development_code: string
+  development_map: DevelopmentMapRecord | null
   lots: GisLotObject[]
   bounds: GisMapBounds | null
+  bounds_wgs84: GisLatLngBounds | null
+  map_center: GisLatLng | null
   theme: GisStatusThemeItem[]
   layers: GisLayerState[]
   lots_with_geometry: number
@@ -56,8 +87,12 @@ export interface GisMapData {
 export interface GisSearchFilters {
   code?: string
   client?: string
+  owner?: string
+  phone?: string
+  contract?: string
   block?: string
   status?: string
+  dimension?: string
 }
 
 export interface GisLotDossier {
@@ -65,15 +100,48 @@ export interface GisLotDossier {
   code: string | null
   lot_number: string
   block: string | null
+  width: string | null
+  length: string | null
   area: string
+  price: string | null
   status: string
   notes: string | null
+  development_id: string | null
+  development_name: string | null
   client: {
     id: string
     full_name: string
     client_number: string | null
     phone: string | null
     email: string | null
+  } | null
+  lead: {
+    id: string
+    lead_number: string
+    full_name: string
+    phone: string | null
+    email: string | null
+    status: string
+  } | null
+  reservation: {
+    id: string
+    reservation_number: string
+    status: string
+    valid_until: string | null
+    client_name: string | null
+  } | null
+  balance: {
+    total_due: string
+    total_paid: string
+    outstanding: string
+  } | null
+  location: {
+    utm_easting: number | null
+    utm_northing: number | null
+    crs: string | null
+    latitude: number | null
+    longitude: number | null
+    label: string | null
   } | null
   deal: {
     id: string

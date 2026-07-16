@@ -163,4 +163,4 @@ const form = useForm<Schema>({ resolver: zodResolver(schema) })
 
 ## 5. Utilitário `cn`
 
-`@/lib/utils` exporta `cn()` (clsx + tailwind-merge) para compor classes com override previsível, além de `formatCurrency`, `formatNumber` e `getInitials`.
+`@/lib/utils` exporta `cn()` (clsx + tailwind-merge) para compor classes com override previsível, além de `formatCurrency`, `formatNumber` e `getInitials`. A configuração regional (`pt-MZ`, símbolo `Mt`) está centralizada em `@/lib/locale` através de `formatMetical`.

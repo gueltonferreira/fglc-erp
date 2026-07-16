@@ -1,11 +1,13 @@
 # Visão — FGLC ERP
 
+> **Canonical:** [`docs/00_PROJECT_VISION.md`](./00_PROJECT_VISION.md) — project vision and RC1 priority.
+
 | Campo | Valor |
 |-------|-------|
 | Produto | FGLC ERP |
 | Empresa | FGLC Grupo |
 | Primeiro empreendimento | Vila Cumbula |
-| Moeda | Metical (MT) |
+| Moeda | Metical (Mt) |
 | Versão do documento | 1.0 |
 | Última atualização | Julho 2026 |
 

@@ -1,3 +1,9 @@
+import os
+
+# Disable DB development-create enforcement for unit/integration fixtures.
+# Production uvicorn leaves FGLC_ENFORCE_DEVELOPMENT_CREATE=1 (default).
+os.environ.setdefault('FGLC_ENFORCE_DEVELOPMENT_CREATE', '0')
+
 from collections.abc import Iterator
 
 import pytest

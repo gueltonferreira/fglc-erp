@@ -202,7 +202,7 @@ backend/app/
 - Chaves primárias UUID.
 - Soft delete via `deleted_at` (NULL = activo).
 - Timestamps `created_at` / `updated_at` automáticos.
-- Moeda: `NUMERIC(14, 2)` em Metical (MT).
+- Moeda: `NUMERIC(14, 2)` em Metical (Mt).
 - Índices parciais para unicidade com soft delete.
 
 ### 5.2 Tabelas por domínio

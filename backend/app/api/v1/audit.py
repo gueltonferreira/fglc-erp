@@ -32,7 +32,20 @@ async def list_audit_logs(
         action=action,
     )
     return PaginatedResponse(
-        items=[AuditLogResponse.model_validate(item) for item in items],
+        items=[
+            AuditLogResponse(
+                id=item.id,
+                user_id=item.user_id,
+                user_name=item.user.full_name if item.user else None,
+                action=item.action,
+                entity_name=item.entity_name,
+                entity_id=item.entity_id,
+                old_values=item.old_values,
+                new_values=item.new_values,
+                created_at=item.created_at,
+            )
+            for item in items
+        ],
         total=total,
         skip=skip,
         limit=limit,

@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import require_permission
+from app.core.data_scope import forbid_foreign_record, is_own_data_scoped
 from app.core.database import get_db
 from app.core.permissions import PermissionCode
 from app.modules.crm.schemas.lead import (
@@ -23,10 +24,11 @@ router = APIRouter(prefix='/crm/leads', tags=['CRM — Leads'])
 @router.get('/pipeline', response_model=PipelineResponse)
 async def get_pipeline(
     owner_id: UUID | None = None,
-    _auth=Depends(require_permission(PermissionCode.LEADS_VIEW)),
+    auth=Depends(require_permission(PermissionCode.LEADS_VIEW)),
     db: AsyncSession = Depends(get_db),
 ):
-    columns, total = await LeadService.get_pipeline(db, owner_id=owner_id)
+    scoped_owner = auth.user.id if is_own_data_scoped(auth) else owner_id
+    columns, total = await LeadService.get_pipeline(db, owner_id=scoped_owner)
     return PipelineResponse(columns=columns, total=total)
 
 
@@ -37,11 +39,12 @@ async def list_leads(
     search: str | None = Query(None, max_length=100),
     status: str | None = Query(None, max_length=30),
     owner_id: UUID | None = None,
-    _auth=Depends(require_permission(PermissionCode.LEADS_VIEW)),
+    auth=Depends(require_permission(PermissionCode.LEADS_VIEW)),
     db: AsyncSession = Depends(get_db),
 ):
+    scoped_owner = auth.user.id if is_own_data_scoped(auth) else owner_id
     items, total = await LeadService.list(
-        db, skip=skip, limit=limit, search=search, status=status, owner_id=owner_id
+        db, skip=skip, limit=limit, search=search, status=status, owner_id=scoped_owner
     )
     return PaginatedResponse(items=items, total=total, skip=skip, limit=limit)
 
@@ -49,12 +52,14 @@ async def list_leads(
 @router.get('/{lead_id}', response_model=LeadResponse)
 async def get_lead(
     lead_id: UUID,
-    _auth=Depends(require_permission(PermissionCode.LEADS_VIEW)),
+    auth=Depends(require_permission(PermissionCode.LEADS_VIEW)),
     db: AsyncSession = Depends(get_db),
 ):
     lead = await LeadService.get_by_id(db, lead_id)
     if not lead:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail='Lead não encontrado')
+    if is_own_data_scoped(auth) and lead.owner_id != auth.user.id:
+        forbid_foreign_record('Acesso não autorizado a este lead')
     return await LeadService._enrich_lead(db, lead)
 
 
@@ -78,6 +83,8 @@ async def update_lead(
     lead = await LeadService.get_by_id(db, lead_id)
     if not lead:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail='Lead não encontrado')
+    if is_own_data_scoped(auth) and lead.owner_id != auth.user.id:
+        forbid_foreign_record('Acesso não autorizado a este lead')
     try:
         lead = await LeadService.update(db, lead, payload, user_id=auth.user.id)
     except ValueError as exc:

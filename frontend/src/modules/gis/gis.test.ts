@@ -15,9 +15,11 @@ describe('gis geometry', () => {
 })
 
 describe('gis theme', () => {
-  it('returns theme for available status', () => {
-    const t = themeForStatus('available')
-    expect(t.fill).toBeTruthy()
-    expect(t.stroke).toBeTruthy()
+  it('returns official palette for operational statuses', () => {
+    expect(themeForStatus('available').fill).toBe('#22c55e')
+    expect(themeForStatus('reserved').fill).toBe('#eab308')
+    expect(themeForStatus('in_payment').fill).toBe('#3b82f6')
+    expect(themeForStatus('sold').fill).toBe('#ef4444')
+    expect(themeForStatus('cancelled').fill).toBe('#9ca3af')
   })
 })

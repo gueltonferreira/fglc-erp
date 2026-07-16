@@ -3,6 +3,8 @@ export interface ColumnMapping {
   block: string | null
   lot_number: string | null
   lot_type: string | null
+  width: string | null
+  length: string | null
   area: string | null
   price: string | null
   status: string | null
@@ -34,6 +36,8 @@ export interface ImportRowPreview {
   block: string | null
   lot_number: string | null
   lot_type: string | null
+  width: string | null
+  length: string | null
   area: string | null
   price: string | null
   status: string | null

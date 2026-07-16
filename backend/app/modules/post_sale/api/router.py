@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import require_permission
+from app.core.data_scope import forbid_foreign_record, is_own_data_scoped
 from app.core.database import get_db
 from app.core.permissions import PermissionCode
 from app.modules.post_sale.schemas.service import (
@@ -27,13 +28,34 @@ async def list_post_sale_services(
     limit: int = Query(50, ge=1, le=200),
     status: str | None = None,
     service_type: str | None = None,
-    _auth=Depends(require_permission(PermissionCode.SERVICES_VIEW)),
+    auth=Depends(require_permission(PermissionCode.SERVICES_VIEW)),
     db: AsyncSession = Depends(get_db),
 ):
+    owner_id = auth.user.id if is_own_data_scoped(auth) else None
     items, total = await PostSaleServiceManager.list_services(
-        db, skip=skip, limit=limit, status=status, service_type=service_type
+        db,
+        skip=skip,
+        limit=limit,
+        status=status,
+        service_type=service_type,
+        owner_id=owner_id,
     )
     return PaginatedResponse(items=items, total=total, skip=skip, limit=limit)
+
+
+@router.get('/{service_id}', response_model=PostSaleServiceResponse)
+async def get_post_sale_service(
+    service_id: UUID,
+    auth=Depends(require_permission(PermissionCode.SERVICES_VIEW)),
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        service = await PostSaleServiceManager._get_service(db, service_id)
+        if is_own_data_scoped(auth) and service.created_by_id != auth.user.id and service.responsible_id != auth.user.id:
+            forbid_foreign_record('Acesso não autorizado a este serviço')
+        return PostSaleServiceManager._to_response(service)
+    except WorkflowError as exc:
+        raise workflow_http_error(exc) from exc
 
 
 @router.post('', response_model=PostSaleServiceResponse, status_code=201)

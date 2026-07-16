@@ -13,8 +13,14 @@ from app.modules.sales.api.router import router as sales_router
 from app.modules.documentation.api.router import router as documentation_router
 from app.modules.post_sale.api.router import router as post_sale_router
 from app.modules.workflow.api.router import workflow_router
+from app.modules.approvals.api.router import router as approvals_router
+from app.modules.company.api.router import router as company_router
+from app.modules.notifications.api.router import router as notifications_router
+from app.modules.finance_tasks.api.router import router as finance_tasks_router
+from app.platform.api.router import router as platform_router
 
 api_router = APIRouter()
+api_router.include_router(platform_router)
 api_router.include_router(auth.router)
 api_router.include_router(users.router)
 api_router.include_router(roles.router)
@@ -35,3 +41,7 @@ api_router.include_router(gis_router)
 api_router.include_router(documentation_router)
 api_router.include_router(post_sale_router)
 api_router.include_router(workflow_router)
+api_router.include_router(approvals_router)
+api_router.include_router(notifications_router)
+api_router.include_router(finance_tasks_router)
+api_router.include_router(company_router)

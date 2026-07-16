@@ -4,6 +4,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { Plus } from 'lucide-react'
+import { DEFAULT_COUNTRY } from '@/lib/locale'
 import { DataTable, type DataTableColumn } from '@/components/common/DataTable'
 import { PageHeader } from '@/components/common/PageHeader'
 import { RowActions } from '@/components/crud/RowActions'
@@ -35,7 +36,7 @@ import type { Client } from '@/types/client'
 import { PERMISSIONS } from '@/types/auth'
 
 const schema = z.object({
-  client_number: z.string().min(2, 'Obrigatório'),
+  client_number: z.string().min(2, 'Obrigatório').optional().or(z.literal('')),
   full_name: z.string().min(2, 'Obrigatório'),
   document_type: z.string().optional(),
   document_number: z.string().optional(),
@@ -81,8 +82,9 @@ export function ClientsPage() {
     mutationFn: async (values: FormValues) => {
       const payload = {
         ...values,
+        client_number: values.client_number?.trim() || undefined,
         email: values.email || undefined,
-        country: 'Angola',
+        country: DEFAULT_COUNTRY,
         is_active: true,
       }
       if (editing) return clientService.update(editing.id, payload)
@@ -209,7 +211,13 @@ export function ClientsPage() {
             <form onSubmit={form.handleSubmit((v) => saveMutation.mutate(v))} className="space-y-4">
               <div className="grid grid-cols-2 gap-4">
                 <FormField control={form.control} name="client_number" render={({ field }) => (
-                  <FormItem><FormLabel>Número</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>
+                  <FormItem>
+                    <FormLabel>{editing ? 'Número' : 'Número (opcional)'}</FormLabel>
+                    <FormControl>
+                      <Input {...field} placeholder={editing ? undefined : 'Gerado automaticamente'} disabled={!!editing} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
                 )} />
                 <FormField control={form.control} name="full_name" render={({ field }) => (
                   <FormItem><FormLabel>Nome completo</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>

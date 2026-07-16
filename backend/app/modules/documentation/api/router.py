@@ -2,6 +2,7 @@ from datetime import date
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, UploadFile
+from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import require_any_permission, require_permission
@@ -129,3 +130,16 @@ async def attach_documentation_file(
         return await SaleDocumentationService.attach(db, item_id, payload, user_id=auth.user.id)
     except WorkflowError as exc:
         raise workflow_http_error(exc) from exc
+
+
+@router.get('/attachments/{attachment_id}/download')
+async def download_documentation_attachment(
+    attachment_id: UUID,
+    _auth=Depends(require_permission(PermissionCode.DOCUMENTS_VIEW)),
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        path, filename, mime_type = await SaleDocumentationService.get_attachment_file(db, attachment_id)
+    except WorkflowError as exc:
+        raise workflow_http_error(exc) from exc
+    return FileResponse(path, filename=filename, media_type=mime_type or 'application/octet-stream')

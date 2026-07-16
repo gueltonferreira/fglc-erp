@@ -1,0 +1,7 @@
+{
+  "declared": "1:2000",
+  "meters_per_100px_measured": 26.3755,
+  "meters_per_100px_expected_from_scale": 25.3951,
+  "ratio_measured_to_expected": 1.0386,
+  "scale_valid": true
+}

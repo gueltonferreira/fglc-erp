@@ -1,5 +1,7 @@
 # Roadmap — FGLC ERP
 
+> **Canonical:** [`docs/04_ROADMAP.md`](./04_ROADMAP.md) — RC1 phase status. This file is the historical development roadmap.
+
 Roadmap alinhado com o **estado actual** do código. Itens sem implementação estão em **Planned**.
 
 | Campo | Valor |

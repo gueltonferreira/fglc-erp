@@ -733,7 +733,7 @@ is_fully_paid = ALL pagamentos.status = 'paid'
 | TF-01 | `getSaleStepIndex('reservation')` | 3 |
 | TF-02 | `canCreateContract('reservation')` | `true` |
 | TF-03 | `canCreateContract('lead')` | `false` |
-| TF-04 | `formatMoney(1000000)` | Formato AOA pt-PT |
+| TF-04 | `formatMoney(1000000)` | Formato `1 000 000 Mt` (pt-MZ) |
 
 ### Testes manuais (UAT)
 

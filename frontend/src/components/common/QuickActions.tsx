@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom'
-import { Building2, Kanban, LandPlot, Plus, Target, UserCog, UserPlus } from 'lucide-react'
+import { Building2, Kanban, LandPlot, Plus, Target, UserCog } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -15,7 +15,7 @@ import { PERMISSIONS } from '@/types/auth'
 const actions = [
   { label: 'Novo lead', icon: Target, url: '/crm/leads', permission: PERMISSIONS.LEADS_CREATE },
   { label: 'Pipeline', icon: Kanban, url: '/crm/pipeline', permission: PERMISSIONS.LEADS_VIEW },
-  { label: 'Novo empreendimento', icon: Building2, url: '/developments', permission: PERMISSIONS.DEVELOPMENTS_CREATE },
+  { label: 'Solicitar empreendimento', icon: Building2, url: '/developments', permission: PERMISSIONS.DEVELOPMENTS_CREATE },
   { label: 'Novo lote', icon: LandPlot, url: '/lots', permission: PERMISSIONS.LOTS_CREATE },
   { label: 'Novo utilizador', icon: UserCog, url: '/users', permission: PERMISSIONS.USERS_CREATE },
 ]

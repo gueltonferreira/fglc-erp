@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { PageHeader } from '@/components/common/PageHeader'
+import { PageState } from '@/components/common/PageState'
 import { ContractStatusBadge } from '@/components/contracts/ContractStatusBadge'
 import { SaleFinancialSummary } from '@/components/sales/SaleFinancialSummary'
 import { SalePaymentList } from '@/components/sales/SalePaymentList'
@@ -23,7 +24,9 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { notify } from '@/lib/notify'
+import { formatDate } from '@/lib/locale'
 import { formatMoney } from '@/lib/sale-utils'
+import { invalidateGisMapQueries } from '@/modules/gis/hooks/useDevelopmentMap'
 import { contractService } from '@/services/contracts'
 import { salesService } from '@/services/sales'
 import { CONTRACT_MODALITY_LABELS } from '@/types/contract'
@@ -48,6 +51,9 @@ export function ContractDetailPage() {
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ['contracts'] })
     queryClient.invalidateQueries({ queryKey: ['sales'] })
+    queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+    queryClient.invalidateQueries({ queryKey: ['receipts'] })
+    invalidateGisMapQueries(queryClient)
   }
 
   const statusMutation = useMutation({
@@ -100,24 +106,21 @@ export function ContractDetailPage() {
   })
 
   if (isLoading) {
-    return <p className="text-sm text-muted-foreground">A carregar contrato…</p>
+    return <PageState loading skeleton="detail" loadingMessage="A carregar contrato…" />
   }
 
   if (isError || !data) {
     return (
-      <div className="space-y-4">
-        <Button variant="ghost" asChild>
-          <Link to="/contracts">
-            <ArrowLeft className="mr-2 h-4 w-4" />
-            Voltar
-          </Link>
-        </Button>
-        <p className="text-sm text-destructive">Contrato não encontrado.</p>
-      </div>
+      <PageState
+        error
+        errorTitle="Contrato não encontrado"
+        errorDescription="O contrato solicitado não existe ou não tem permissão para o visualizar."
+      />
     )
   }
 
   const canEdit = data.status !== 'cancelled' && data.status !== 'paid_off'
+  const workflowManaged = Boolean(data.workflow_instance_id)
 
   return (
     <div className="space-y-6">
@@ -180,7 +183,7 @@ export function ContractDetailPage() {
             </div>
             <div className="flex justify-between">
               <span className="text-muted-foreground">Data</span>
-              <span>{new Date(data.contract_date).toLocaleDateString('pt-PT')}</span>
+              <span>{formatDate(data.contract_date)}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-muted-foreground">Valor total</span>
@@ -217,6 +220,19 @@ export function ContractDetailPage() {
           <CardTitle className="text-base">Acções</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-wrap gap-2">
+          {workflowManaged ? (
+            <p className="text-sm text-muted-foreground">
+              Assinatura, activação e pagamentos são geridos no{' '}
+              <Link
+                to={`/sales/${data.workflow_instance_id}`}
+                className="font-medium text-primary underline-offset-4 hover:underline"
+              >
+                fluxo do negócio
+              </Link>
+              .
+            </p>
+          ) : (
+            <>
           <Can permission={PERMISSIONS.CONTRACTS_UPDATE}>
             {data.status === 'draft' && (
               <Button
@@ -264,6 +280,8 @@ export function ContractDetailPage() {
               </Button>
             )}
           </Can>
+            </>
+          )}
         </CardContent>
       </Card>
 
@@ -272,9 +290,14 @@ export function ContractDetailPage() {
           <CardTitle className="text-base">Plano de pagamentos</CardTitle>
         </CardHeader>
         <CardContent>
+          {workflowManaged ? (
+            <p className="text-sm text-muted-foreground">
+              Consulta apenas. A entrada/quitação é confirmada pelo Caixa via tarefa financeira.
+            </p>
+          ) : null}
           <SalePaymentList
             payments={data.payments}
-            onPay={(payment) => setPaymentTarget(payment)}
+            onPay={workflowManaged ? undefined : (payment) => setPaymentTarget(payment)}
           />
         </CardContent>
       </Card>

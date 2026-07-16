@@ -15,6 +15,13 @@ from app.services.user_service import UserService
 
 DEFAULT_USERS = [
     {
+        "email": os.getenv("PLATFORM_ADMIN_EMAIL", "platform.admin@zentra.io"),
+        "password": os.getenv("PLATFORM_ADMIN_PASSWORD", "Platform@123"),
+        "full_name": os.getenv("PLATFORM_ADMIN_NAME", "Administrador Zentra"),
+        "role": RoleCode.PLATFORM_ADMIN,
+        "is_superuser": False,
+    },
+    {
         "email": os.getenv("ADMIN_EMAIL", "admin@fglc.com"),
         "password": os.getenv("ADMIN_PASSWORD", "Admin@123"),
         "full_name": os.getenv("ADMIN_NAME", "Administrador FGLC"),
@@ -51,14 +58,35 @@ async def _load_role_map(session) -> dict[str, Role]:
 
 
 async def seed_users(session, role_map: dict[str, Role]) -> None:
+    from app.core.config import settings
+    from app.core.security import get_password_hash
+    from app.platform.tenancy.context import current_tenant_id
+
+    reset_passwords = (
+        os.getenv('SEED_RESET_DEMO_PASSWORDS', '').lower() in {'1', 'true', 'yes'}
+        or settings.app_env.lower() in {'development', 'dev', 'local', 'test'}
+    )
+
     for item in DEFAULT_USERS:
-        result = await session.execute(select(User).where(User.email == item["email"]))
+        tid = current_tenant_id()
+        query = select(User).where(User.email == item['email'])
+        if tid is not None:
+            query = query.where(User.tenant_id == tid)
+        result = await session.execute(query)
         existing = result.scalar_one_or_none()
         role = role_map[item["role"]]
 
         if existing:
             existing.role_id = role.id
             existing.is_superuser = item["is_superuser"]
+            existing.is_active = True
+            existing.failed_login_attempts = 0
+            existing.locked_until = None
+            if tid is not None and existing.tenant_id is None:
+                existing.tenant_id = tid
+            if reset_passwords:
+                existing.hashed_password = get_password_hash(item['password'])
+                existing.must_change_password = False
             print(f"User updated: {item['email']} -> {item['role']}")
             continue
 
@@ -68,6 +96,8 @@ async def seed_users(session, role_map: dict[str, Role]) -> None:
                 email=item["email"],
                 full_name=item["full_name"],
                 password=item["password"],
+                role_id=role.id,
+                must_change_password=False,
             ),
             is_superuser=item["is_superuser"],
             role_id=role.id,
@@ -76,12 +106,21 @@ async def seed_users(session, role_map: dict[str, Role]) -> None:
 
 
 async def seed_rbac() -> None:
+    from app.platform.tenancy.context import tenant_context
+    from app.platform.tenancy.service import ensure_default_tenant, tenant_to_context
+
     async with AsyncSessionLocal() as session:
-        await sync_rbac_catalog_async(session)
-        role_map = await _load_role_map(session)
-        await seed_users(session, role_map)
+        tenant = await ensure_default_tenant(session)
         await session.commit()
-        print("RBAC seed completed successfully.")
+        ctx = tenant_to_context(tenant)
+
+    with tenant_context(ctx):
+        async with AsyncSessionLocal() as session:
+            await sync_rbac_catalog_async(session)
+            role_map = await _load_role_map(session)
+            await seed_users(session, role_map)
+            await session.commit()
+            print("RBAC seed completed successfully.")
 
 
 if __name__ == "__main__":

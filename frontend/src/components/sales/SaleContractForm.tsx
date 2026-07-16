@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -20,6 +19,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
+import { formatMoney } from '@/lib/sale-utils'
 import type { ContractCreatePayload } from '@/types/sales'
 
 const schema = z
@@ -75,7 +75,7 @@ export function SaleContractForm({ lotPrice, loading, onSubmit }: SaleContractFo
       >
         {lotPrice !== undefined && (
           <p className="text-sm text-muted-foreground">
-            Preço do lote: {lotPrice.toLocaleString('pt-PT')} MT
+            Preço do lote: {formatMoney(lotPrice)}
           </p>
         )}
 
@@ -92,8 +92,8 @@ export function SaleContractForm({ lotPrice, loading, onSubmit }: SaleContractFo
                   </SelectTrigger>
                 </FormControl>
                 <SelectContent>
-                  <SelectItem value="installment">Entrada + prestações</SelectItem>
-                  <SelectItem value="cash">À vista</SelectItem>
+                  <SelectItem value="installment">Pagamento Parcial (entrada + prestações)</SelectItem>
+                  <SelectItem value="cash">Pagamento Total (quitação na reserva)</SelectItem>
                 </SelectContent>
               </Select>
               <FormMessage />
@@ -108,7 +108,7 @@ export function SaleContractForm({ lotPrice, loading, onSubmit }: SaleContractFo
               name="down_payment"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Entrada (MT)</FormLabel>
+                  <FormLabel>Entrada (Mt)</FormLabel>
                   <FormControl>
                     <Input type="number" min={0} step="0.01" {...field} />
                   </FormControl>
@@ -147,7 +147,7 @@ export function SaleContractForm({ lotPrice, loading, onSubmit }: SaleContractFo
         />
 
         <Button type="submit" loading={loading}>
-          Criar contrato
+          {modality === 'cash' ? 'Gerar código Caixa (quitação)' : 'Gerar código Caixa (entrada)'}
         </Button>
       </form>
     </Form>

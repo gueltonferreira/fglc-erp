@@ -10,7 +10,6 @@ const extraLabels: Record<string, string> = {
   leads: 'Leads',
   agenda: 'Agenda',
   developments: 'Empreendimentos',
-  'design-system': 'Design System',
 }
 
 function buildLabelMap() {

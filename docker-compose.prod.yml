@@ -34,8 +34,7 @@ services:
       db:
         condition: service_healthy
     command: >
-      sh -c "alembic upgrade head &&
-             python -m app.scripts.seed_rbac &&
+      sh -c "SEED_DEMO=false scripts/entrypoint.sh
              uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 4"
 
   frontend:
@@ -44,6 +43,7 @@ services:
       dockerfile: Dockerfile.prod
       args:
         VITE_API_URL: /api/v1
+        VITE_GOOGLE_MAPS_API_KEY: ${VITE_GOOGLE_MAPS_API_KEY}
     container_name: fglc-frontend-prod
     restart: unless-stopped
     ports:

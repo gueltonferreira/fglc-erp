@@ -1,0 +1,52 @@
+{
+  "generated_at": "2026-07-11T13:52:38.739888+00:00",
+  "source_pdf": "source/vila-cumbula-planta-oficial.pdf",
+  "crs": "EPSG:32737",
+  "declared_scale": "1:2000",
+  "validations": [
+    "PDF oficial: 1 página, imagem raster incorporada 6936×4776 px, sem vectores PDF nativos.",
+    "Georreferenciação EPSG:32737 por grelha marginal UTM (16 GCPs, residual máx. 0.21 m).",
+    "Escala declarada 1:2000; ratio medido/esperado = 1.0386 (válida).",
+    "Extensão UTM: E [455335.5, 457164.9] N [7114570.9, 7116713.9] m.",
+    "Numeração dos lotes: PDF é imagem raster sem texto vectorial; numeração preservada na fonte e não alterada; rotulagem vectorial requer OCR/validação manual na Fase 2.",
+    "Segmentação vectorial: 196710 segmentos; ~47009 células de lote detectadas (ruas: 3842, limites: 12186, áreas irregulares: 40)."
+  ],
+  "inconsistencies": [
+    "Rotulagem de lotes não extraída automaticamente (fonte raster sem texto vectorial). Numeração original intacta no PDF; camada SVG `rotulos-lotes` vazia.",
+    "Inventário ERP (759 lotes seed) não cruzado com a planta nesta fase — validação quantitativa pendente Fase 2.",
+    "Vectorização produz segmentos de linha (196 710), não polígonos fechados por lote; poligonização e match `lot.id` reservados para Fase 2.",
+    "Artefacto de digitalização: faixa vertical central (scan) pode afectar OCR; geometria linha preservada da fonte.",
+    "Tipologias de talhão (30×40, 20×30, etc.) visíveis na legenda mas não quantificadas automaticamente nesta fase."
+  ],
+  "stats": {
+    "image_pixels": [
+      6936,
+      4776
+    ],
+    "segments": 196710,
+    "estimated_lot_cells": 47009,
+    "scale": {
+      "declared": "1:2000",
+      "meters_per_100px_measured": 26.3755,
+      "meters_per_100px_expected_from_scale": 25.3951,
+      "ratio_measured_to_expected": 1.0386,
+      "scale_valid": true
+    },
+    "utm_extent": {
+      "easting_min": 455335.5,
+      "easting_max": 457164.9,
+      "northing_min": 7114570.9,
+      "northing_max": 7116713.95
+    },
+    "max_gcp_residual_m": 0.2082
+  },
+  "files_created": [
+    "work/vila-cumbula-raster.png",
+    "output/vila-cumbula.georef.json",
+    "output/vila-cumbula.scale-validation.json",
+    "work/vila-cumbula-binary.png",
+    "output/vila-cumbula.planta.svg",
+    "output/vila-cumbula-raster.pgw",
+    "output/vila-cumbula.prj"
+  ]
+}

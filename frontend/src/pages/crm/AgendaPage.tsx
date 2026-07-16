@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus, Calendar, Clock, MapPin } from 'lucide-react'
+import { formatDateTime } from '@/lib/locale'
+import { EmptyState } from '@/components/common/EmptyState'
 import { PageHeader } from '@/components/common/PageHeader'
 import { Can } from '@/components/auth/Can'
 import { Badge } from '@/components/ui/badge'
@@ -85,6 +87,16 @@ export function AgendaPage() {
     },
   })
 
+  const updateStatusMutation = useMutation({
+    mutationFn: ({ id, status }: { id: string; status: string }) =>
+      agendaService.update(id, { status }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['crm', 'agenda'] })
+      notify.success('Evento actualizado')
+    },
+    onError: () => notify.error('Não foi possível actualizar o evento'),
+  })
+
   const activeLeads = (leads?.items ?? []).filter((l) => l.status !== 'converted' && l.status !== 'lost')
 
   return (
@@ -111,7 +123,7 @@ export function AgendaPage() {
                 <div>
                   <p className="font-medium">{r.title}</p>
                   <p className="text-xs text-muted-foreground">
-                    {new Date(r.remind_at).toLocaleString('pt-PT')}
+                    {formatDateTime(r.remind_at)}
                     {r.lead_name && ` · ${r.lead_name}`}
                   </p>
                 </div>
@@ -133,7 +145,12 @@ export function AgendaPage() {
       ) : (
         <div className="space-y-3">
           {(data?.items ?? []).length === 0 && (
-            <p className="py-12 text-center text-sm text-muted-foreground">Sem eventos agendados.</p>
+            <EmptyState
+              icon={Calendar}
+              title="Sem eventos agendados"
+              description="Crie o primeiro evento para organizar visitas e reuniões com clientes."
+              compact
+            />
           )}
           {(data?.items ?? []).map((event) => (
             <div key={event.id} className="flex items-start gap-4 rounded-xl border bg-card p-4">
@@ -152,7 +169,7 @@ export function AgendaPage() {
                 <div className="mt-1 flex flex-wrap gap-3 text-xs text-muted-foreground">
                   <span className="flex items-center gap-1">
                     <Clock className="h-3 w-3" />
-                    {new Date(event.scheduled_at).toLocaleString('pt-PT')} · {event.duration_minutes} min
+                    {formatDateTime(event.scheduled_at)} · {event.duration_minutes} min
                   </span>
                   {event.location && (
                     <span className="flex items-center gap-1">
@@ -167,6 +184,28 @@ export function AgendaPage() {
                   <p className="mt-1 text-sm text-muted-foreground">{event.description}</p>
                 )}
               </div>
+              <Can permission={PERMISSIONS.CRM_AGENDA_MANAGE}>
+                {event.status !== 'completed' && event.status !== 'cancelled' && (
+                  <div className="flex shrink-0 flex-col gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      loading={updateStatusMutation.isPending}
+                      onClick={() => updateStatusMutation.mutate({ id: event.id, status: 'completed' })}
+                    >
+                      Concluir
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      loading={updateStatusMutation.isPending}
+                      onClick={() => updateStatusMutation.mutate({ id: event.id, status: 'cancelled' })}
+                    >
+                      Cancelar
+                    </Button>
+                  </div>
+                )}
+              </Can>
             </div>
           ))}
         </div>

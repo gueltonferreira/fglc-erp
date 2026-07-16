@@ -7,7 +7,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.core.permissions import PermissionCode, RoleCode
+from app.core.permissions import PermissionCode, RoleCode, is_platform_permission
 from app.core.security import decode_token
 from app.models.user import User
 from app.services.permission_service import PermissionService
@@ -96,6 +96,23 @@ async def _resolve_authenticated_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
+    from app.platform.tenancy.context import get_tenant_context
+
+    ctx = get_tenant_context()
+    if ctx is not None and getattr(user, 'tenant_id', None) is not None:
+        if user.tenant_id != ctx.tenant_id and not user.is_superuser:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="User does not belong to the active tenant",
+            )
+    token_tenant = payload.get('tenant_id')
+    if token_tenant and str(user.tenant_id) != str(token_tenant) and not user.is_superuser:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token tenant mismatch",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
     permissions = await PermissionService.get_user_permissions(db, user)
     role_code = user.role.code if user.role else None
 
@@ -117,7 +134,8 @@ def require_permission(permission_code: str | PermissionCode) -> Callable:
     async def permission_checker(
         auth: AuthenticatedUser = Depends(get_authenticated_user),
     ) -> AuthenticatedUser:
-        if auth.user.is_superuser:
+        # Tenant superuser never bypasses Zentra platform permissions.
+        if auth.user.is_superuser and not is_platform_permission(required):
             return auth
         if required not in auth.permissions:
             raise HTTPException(
@@ -135,7 +153,7 @@ def require_any_permission(*permission_codes: str | PermissionCode) -> Callable:
     async def permission_checker(
         auth: AuthenticatedUser = Depends(get_authenticated_user),
     ) -> AuthenticatedUser:
-        if auth.user.is_superuser:
+        if auth.user.is_superuser and not any(is_platform_permission(code) for code in allowed):
             return auth
         if not any(code in auth.permissions for code in allowed):
             raise HTTPException(
@@ -149,11 +167,16 @@ def require_any_permission(*permission_codes: str | PermissionCode) -> Callable:
 
 def require_role(*role_codes: RoleCode | str) -> Callable:
     allowed = {str(code) for code in role_codes}
+    platform_only = allowed == {RoleCode.PLATFORM_ADMIN}
 
     async def role_checker(
         auth: AuthenticatedUser = Depends(get_authenticated_user),
     ) -> AuthenticatedUser:
-        if auth.role_code not in allowed and not auth.user.is_superuser:
+        # Tenant superuser never impersonates PLATFORM_ADMIN.
+        if (
+            auth.role_code not in allowed
+            and not (auth.user.is_superuser and not platform_only)
+        ):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Role not authorized",

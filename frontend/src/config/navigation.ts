@@ -2,19 +2,28 @@ import type { LucideIcon } from 'lucide-react'
 import {
   Building2,
   CalendarDays,
+  ClipboardCheck,
   FileText,
+  History,
   Kanban,
   LandPlot,
   LayoutDashboard,
   Map,
-  Route,
   Bookmark,
+  ScrollText,
+  Settings2,
   Target,
   Upload,
+  Shield,
   UserCog,
   Users,
 } from 'lucide-react'
 import { PERMISSIONS } from '@/types/auth'
+
+export interface NavChildItem {
+  title: string
+  url: string
+}
 
 export interface NavItem {
   title: string
@@ -22,6 +31,7 @@ export interface NavItem {
   icon: LucideIcon
   permission: string
   keywords?: string[]
+  children?: NavChildItem[]
 }
 
 export interface NavGroup {
@@ -40,13 +50,6 @@ export const navigation: NavGroup[] = [
         icon: LayoutDashboard,
         permission: PERMISSIONS.DASHBOARD_VIEW,
         keywords: ['inicio', 'home', 'painel'],
-      },
-      {
-        title: 'Demo',
-        url: '/demo',
-        icon: Route,
-        permission: PERMISSIONS.WORKFLOW_SALES_VIEW,
-        keywords: ['demonstracao', 'fluxo', 'venda', 'vila cumbula', 'seed'],
       },
     ],
   },
@@ -75,11 +78,25 @@ export const navigation: NavGroup[] = [
         keywords: ['contrato', 'venda', 'pagamento'],
       },
       {
+        title: 'Serviços Pós-Venda',
+        url: '/post-sale/services',
+        icon: FileText,
+        permission: PERMISSIONS.SERVICES_VIEW,
+        keywords: ['duat', 'pos-venda', 'certidao', 'desanexacao'],
+      },
+      {
         title: 'Recibos',
         url: '/receipts',
         icon: FileText,
         permission: PERMISSIONS.RECEIPTS_VIEW,
         keywords: ['recibo', 'pagamento'],
+      },
+      {
+        title: 'Tarefas financeiras',
+        url: '/finance/tasks',
+        icon: ClipboardCheck,
+        permission: PERMISSIONS.FINANCE_TASKS_VIEW,
+        keywords: ['caixa', 'entrada', 'ent', 'fila'],
       },
       {
         title: 'Pipeline',
@@ -109,14 +126,33 @@ export const navigation: NavGroup[] = [
         permission: PERMISSIONS.DEVELOPMENTS_VIEW,
       },
       {
-        title: 'Mapa',
+        title: 'Mapa Operacional',
         url: '/map',
         icon: Map,
         permission: PERMISSIONS.MAP_VIEW,
-        keywords: ['gis', 'parcelamento', 'lotes', 'mapa'],
+        keywords: ['gis', 'parcelamento', 'lotes', 'mapa', 'operacional', 'google maps'],
       },
-      { title: 'Clientes', url: '/clients', icon: Users, permission: PERMISSIONS.CLIENTS_VIEW },
       { title: 'Lotes', url: '/lots', icon: LandPlot, permission: PERMISSIONS.LOTS_VIEW },
+      { title: 'Clientes', url: '/clients', icon: Users, permission: PERMISSIONS.CLIENTS_VIEW },
+    ],
+  },
+  {
+    label: 'Aprovações',
+    items: [
+      {
+        title: 'Caixa de Entrada',
+        url: '/approvals/inbox',
+        icon: ClipboardCheck,
+        permission: PERMISSIONS.APPROVALS_VIEW,
+        keywords: ['aprovacao', 'inbox', 'pendente', 'decidir'],
+      },
+      {
+        title: 'Histórico',
+        url: '/approvals/history',
+        icon: History,
+        permission: PERMISSIONS.APPROVALS_VIEW,
+        keywords: ['aprovacao', 'historico', 'pedidos'],
+      },
     ],
   },
   {
@@ -129,12 +165,54 @@ export const navigation: NavGroup[] = [
         permission: PERMISSIONS.DATA_IMPORT_VIEW,
         keywords: ['import', 'excel', 'lotes', 'dados'],
       },
+      {
+        title: 'Auditoria',
+        url: '/admin/audit',
+        icon: ScrollText,
+        permission: PERMISSIONS.AUDIT_VIEW,
+        keywords: ['audit', 'log', 'historico', 'rastreio'],
+      },
+      {
+        title: 'Empresa',
+        url: '/settings/company',
+        icon: Building2,
+        permission: PERMISSIONS.SETTINGS_VIEW,
+        keywords: ['empresa', 'configuracao', 'branding', 'settings'],
+      },
+      {
+        title: 'Políticas de Aprovação',
+        url: '/approvals/admin/policies',
+        icon: Settings2,
+        permission: PERMISSIONS.APPROVALS_MANAGE,
+        keywords: ['aprovacao', 'politica', 'regra'],
+      },
+      {
+        title: 'Escaladas',
+        url: '/approvals/admin/escalations',
+        icon: Settings2,
+        permission: PERMISSIONS.APPROVALS_MANAGE,
+        keywords: ['aprovacao', 'escalada', 'sla'],
+      },
+      {
+        title: 'Delegações',
+        url: '/approvals/admin/delegations',
+        icon: Settings2,
+        permission: PERMISSIONS.APPROVALS_MANAGE,
+        keywords: ['aprovacao', 'delegacao', 'substituicao'],
+      },
     ],
   },
   {
     label: 'Sistema',
     items: [
       { title: 'Utilizadores', url: '/users', icon: UserCog, permission: PERMISSIONS.USERS_VIEW },
+      {
+        title: 'Perfis',
+        url: '/roles',
+        icon: Shield,
+        permission: PERMISSIONS.ROLES_MANAGE,
+        keywords: ['roles', 'perfil', 'permissões', 'rbac'],
+      },
     ],
   },
 ]

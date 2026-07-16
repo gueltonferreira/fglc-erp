@@ -48,6 +48,13 @@ class PaymentService:
         user_id: UUID | None,
         skip_workflow_check: bool = False,
     ) -> tuple[Payment, object]:
+        from decimal import Decimal as _D
+
+        from app.platform.invariants.compat import run_or_workflow
+        from app.platform.invariants.context import InvariantContext
+        from app.platform.invariants.engine import InvariantEngine
+        from app.platform.invariants.operations import InvariantOperation
+
         contract = await SaleFinanceHelper.get_contract_with_payments(db, contract_id)
         if not contract:
             raise WorkflowRuleViolationError('Contrato não encontrado')
@@ -70,6 +77,21 @@ class PaymentService:
         ).scalar_one_or_none()
         if not payment:
             raise WorkflowRuleViolationError('Prestação não encontrada')
+
+        await run_or_workflow(
+            InvariantEngine.assert_operation(
+                db,
+                InvariantOperation.PAYMENT_REGISTER,
+                InvariantContext(
+                    payment_id=payment.id,
+                    contract_id=contract.id,
+                    client_id=contract.client_id,
+                    amount=_D(str(data.amount_paid)),
+                    user_id=user_id,
+                    extras={'allow_overpayment': bool(getattr(data, 'allow_overpayment', False))},
+                ),
+            )
+        )
 
         return await FinancialEngine.register_payment(
             db, contract, payment, data, user_id=user_id

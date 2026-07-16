@@ -5,6 +5,18 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 
+class GisLatLng(BaseModel):
+    lat: float
+    lng: float
+
+
+class GisLatLngBounds(BaseModel):
+    south: float
+    north: float
+    west: float
+    east: float
+
+
 class GisPoint(BaseModel):
     x: float
     y: float
@@ -21,7 +33,9 @@ class GisLotObject(BaseModel):
     lot_number: str
     block: str | None = None
     polygon: GisPolygon | None = None
+    polygon_wgs84: GisPolygon | None = None
     centroid: list[float] | None = None
+    centroid_wgs84: GisLatLng | None = None
     width: Decimal | None = None
     length: Decimal | None = None
     area: Decimal
@@ -80,6 +94,8 @@ class GisMapResponse(BaseModel):
     development_map: DevelopmentMapResponse | None = None
     lots: list[GisLotObject]
     bounds: GisMapBounds | None = None
+    bounds_wgs84: GisLatLngBounds | None = None
+    map_center: GisLatLng | None = None
     theme: list[GisStatusThemeItem]
     layers: list[GisLayerState]
     lots_with_geometry: int
@@ -90,6 +106,7 @@ class GisSearchRequest(BaseModel):
     development_id: UUID
     code: str | None = None
     client: str | None = None
+    owner: str | None = None
     phone: str | None = None
     contract: str | None = None
     block: str | None = None

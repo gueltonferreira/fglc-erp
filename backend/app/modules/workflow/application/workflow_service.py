@@ -152,6 +152,28 @@ class WorkflowApplicationService:
             )
 
         definition.validate_transition(from_state, payload.to_state)
+
+        from app.platform.invariants.compat import run_or_workflow
+        from app.platform.invariants.context import InvariantContext
+        from app.platform.invariants.engine import InvariantEngine
+        from app.platform.invariants.operations import InvariantOperation
+
+        await run_or_workflow(
+            InvariantEngine.assert_operation(
+                db,
+                InvariantOperation.SALE_ADVANCE,
+                InvariantContext(
+                    workflow_id=instance.id,
+                    lot_id=instance.lot_id,
+                    client_id=instance.client_id,
+                    contract_id=instance.contract_id,
+                    from_state=from_state,
+                    to_state=payload.to_state,
+                    user_id=command.user_id,
+                ),
+            )
+        )
+
         await hooks.run_guards(db, instance, payload)
 
         now = datetime.now().astimezone()

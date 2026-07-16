@@ -1,6 +1,6 @@
 from decimal import Decimal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class DealStateCount(BaseModel):
@@ -10,12 +10,16 @@ class DealStateCount(BaseModel):
 
 
 class DashboardStatsResponse(BaseModel):
+    scope: str = Field(
+        description="'own' for commercial personal KPIs, 'company' for organisation-wide"
+    )
     developments_count: int
     clients_count: int
     lots_total: int
     lots_available: int
     lots_sold: int
     lots_reserved: int
+    lots_in_payment: int = 0
     users_count: int
     leads_count: int
     active_deals_count: int

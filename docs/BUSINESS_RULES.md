@@ -1,5 +1,7 @@
 # Regras de Negócio — FGLC ERP
 
+> **Canonical:** [`docs/02_BUSINESS_RULES.md`](./02_BUSINESS_RULES.md) — permanent rules + invariant engine.
+
 **Documento oficial de regras de negócio**
 
 | Campo | Valor |
@@ -7,7 +9,7 @@
 | Produto | FGLC ERP |
 | Empresa | FGLC Grupo |
 | Versão | 1.0 |
-| Moeda | Metical (MT) |
+| Moeda | Metical (Mt) |
 | Primeiro empreendimento | Vila Cumbula |
 
 ---
@@ -44,7 +46,7 @@ O número do lote deve ser **único** dentro da combinação `empreendimento + q
 
 ### RN-LOT-02 — Campos obrigatórios
 
-Todo lote deve ter: empreendimento, número, área (m²), tipo, preço (MT) e estado.
+Todo lote deve ter: empreendimento, número, área (m²), tipo, preço (Mt) e estado.
 
 ### RN-LOT-03 — Alteração de preço
 
@@ -342,7 +344,7 @@ Toda despesa de urbanização deve estar associada a um **empreendimento**.
 
 ### RN-DES-02 — Dados obrigatórios
 
-Despesa deve conter: descrição, valor (MT), data, categoria e utilizador responsável.
+Despesa deve conter: descrição, valor (Mt), data, categoria e utilizador responsável.
 
 ### RN-DES-03 — Categorias
 
@@ -467,7 +469,7 @@ Parâmetros configuráveis pela Administração:
 | `min_installment_months` | 1 | Prazo mínimo (sem restrição = 1) |
 | `late_penalty_rate` | 0.15 (15%) | Multa por atraso |
 | `reservation_alert_days` | 15 | Intervalo de alerta de reserva |
-| `default_currency` | MT | Moeda do sistema |
+| `default_currency` | Mt | Símbolo de apresentação da moeda |
 | `max_upload_size_mb` | 10 | Tamanho máximo de upload |
 | `company_name` | FGLC Grupo | Nome da empresa |
 

@@ -6,25 +6,11 @@ export function StatCardSkeleton() {
     <Card>
       <CardContent className="space-y-4 p-6">
         <div className="flex items-center justify-between">
-          <Skeleton className="h-4 w-24" />
+          <Skeleton className="h-4 w-28" />
           <Skeleton className="h-10 w-10 rounded-xl" />
         </div>
-        <Skeleton className="h-8 w-32" />
+        <Skeleton className="h-8 w-24" />
         <Skeleton className="h-3 w-20" />
-      </CardContent>
-    </Card>
-  )
-}
-
-export function ChartSkeleton() {
-  return (
-    <Card>
-      <CardHeader>
-        <Skeleton className="h-5 w-40" />
-        <Skeleton className="h-3 w-56" />
-      </CardHeader>
-      <CardContent>
-        <Skeleton className="h-64 w-full" />
       </CardContent>
     </Card>
   )
@@ -52,19 +38,48 @@ export function TableSkeleton({ rows = 6 }: { rows?: number }) {
 
 export function DashboardSkeleton() {
   return (
-    <div className="space-y-6">
+    <div className="space-y-6" aria-busy="true" aria-label="A carregar painel">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {Array.from({ length: 4 }).map((_, index) => (
-          <StatCardSkeleton key={index} />
+          <StatCardSkeleton key={`row1-${index}`} />
         ))}
       </div>
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <div className="lg:col-span-2">
-          <ChartSkeleton />
-        </div>
-        <ChartSkeleton />
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {Array.from({ length: 4 }).map((_, index) => (
+          <StatCardSkeleton key={`row2-${index}`} />
+        ))}
       </div>
-      <TableSkeleton />
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
+        {Array.from({ length: 5 }).map((_, index) => (
+          <StatCardSkeleton key={`row3-${index}`} />
+        ))}
+      </div>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+        {Array.from({ length: 4 }).map((_, index) => (
+          <Card key={`row4-${index}`}>
+            <CardHeader>
+              <Skeleton className="h-5 w-36" />
+              <Skeleton className="h-3 w-48" />
+            </CardHeader>
+            <CardContent>
+              <Skeleton className="h-9 w-20" />
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+      <Card>
+        <CardHeader>
+          <Skeleton className="h-5 w-44" />
+          <Skeleton className="h-3 w-64" />
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+            {Array.from({ length: 6 }).map((_, index) => (
+              <Skeleton key={index} className="h-16 rounded-lg" />
+            ))}
+          </div>
+        </CardContent>
+      </Card>
     </div>
   )
 }

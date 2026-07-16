@@ -1,7 +1,7 @@
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -61,77 +61,36 @@ class SaleFinanceHelper:
 
     @staticmethod
     async def next_contract_number(db: AsyncSession) -> str:
-        from datetime import UTC, datetime
+        from app.core.sequence import allocate_yearly_code
 
-        year = datetime.now(UTC).year
-        await db.execute(text('SELECT pg_advisory_xact_lock(:key)'), {'key': int(f'1{year}')})
-        prefix = f'CT-{year}-'
-        regex = f'^CT-{year}-([0-9]+)$'
-        max_seq = (
-            await db.execute(
-                text(
-                    """
-                    SELECT COALESCE(
-                        MAX(CAST(regexp_replace(contract_number, :regex, '\\1') AS INTEGER)),
-                        0
-                    )
-                    FROM contracts
-                    WHERE contract_number ~ :regex
-                    """
-                ),
-                {'regex': regex},
-            )
-        ).scalar_one()
-        return f'{prefix}{(max_seq + 1):04d}'
+        return await allocate_yearly_code(
+            db,
+            table='contracts',
+            column='contract_number',
+            code_prefix='CT',
+            lock_namespace=1,
+        )
 
     @staticmethod
     async def next_payment_number(db: AsyncSession) -> str:
-        from datetime import UTC, datetime
+        from app.core.sequence import allocate_yearly_code
 
-        year = datetime.now(UTC).year
-        await db.execute(text('SELECT pg_advisory_xact_lock(:key)'), {'key': int(year)})
-
-        regex = f'^PG-{year}-([0-9]+)$'
-        max_seq = (
-            await db.execute(
-                text(
-                    """
-                    SELECT COALESCE(
-                        MAX(CAST(regexp_replace(payment_number, :regex, '\\1') AS INTEGER)),
-                        0
-                    )
-                    FROM payments
-                    WHERE payment_number ~ :regex
-                    """
-                ),
-                {'regex': regex},
-            )
-        ).scalar_one()
-
-        prefix = f'PG-{year}-'
-        return f'{prefix}{(max_seq + 1):04d}'
+        return await allocate_yearly_code(
+            db,
+            table='payments',
+            column='payment_number',
+            code_prefix='PG',
+            lock_namespace=5,
+        )
 
     @staticmethod
     async def next_receipt_number(db: AsyncSession) -> str:
-        from datetime import UTC, datetime
+        from app.core.sequence import allocate_yearly_code
 
-        year = datetime.now(UTC).year
-        await db.execute(text('SELECT pg_advisory_xact_lock(:key)'), {'key': int(f'2{year}')})
-        regex = f'^RC-{year}-([0-9]+)$'
-        max_seq = (
-            await db.execute(
-                text(
-                    """
-                    SELECT COALESCE(
-                        MAX(CAST(regexp_replace(receipt_number, :regex, '\\1') AS INTEGER)),
-                        0
-                    )
-                    FROM receipts
-                    WHERE receipt_number ~ :regex
-                    """
-                ),
-                {'regex': regex},
-            )
-        ).scalar_one()
-        prefix = f'RC-{year}-'
-        return f'{prefix}{(max_seq + 1):04d}'
+        return await allocate_yearly_code(
+            db,
+            table='receipts',
+            column='receipt_number',
+            code_prefix='RC',
+            lock_namespace=2,
+        )

@@ -1,9 +1,10 @@
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import require_permission
+from app.api.deps import AuthenticatedUser, require_permission
+from app.core.audit_service import AuditService
 from app.core.database import get_db
 from app.core.permissions import PermissionCode
 from app.schemas.common import MessageResponse, PaginatedResponse
@@ -63,17 +64,70 @@ async def get_development(
     return _to_response(development, lots_count)
 
 
-@router.post('', response_model=DevelopmentResponse, status_code=status.HTTP_201_CREATED)
+@router.post('', status_code=status.HTTP_201_CREATED)
 async def create_development(
     payload: DevelopmentCreate,
-    _auth=Depends(require_permission(PermissionCode.DEVELOPMENTS_CREATE)),
+    auth: AuthenticatedUser = Depends(require_permission(PermissionCode.DEVELOPMENTS_CREATE)),
     db: AsyncSession = Depends(get_db),
 ):
+    """Request a new development — always requires Zentra PLATFORM_ADMIN approval.
+
+    Never creates the row directly. Returns HTTP 202 while pending.
+    """
+    from app.modules.approvals.constants import OperationCode
+    from app.modules.approvals.http import (
+        gateway_pending_response,
+        is_auto_executed,
+        is_pending,
+        raise_if_gateway_denied,
+    )
+    from app.modules.approvals.services.gateway import ApprovalGateway
+
     existing = await DevelopmentService.get_by_code(db, payload.code)
     if existing:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail='Código já existe')
-    development = await DevelopmentService.create(db, payload)
-    return _to_response(development, 0)
+
+    subject_id = uuid4()
+    gateway = await ApprovalGateway.submit(
+        db,
+        operation_code=OperationCode.DEVELOPMENT_CREATE,
+        subject_type='development',
+        subject_id=subject_id,
+        payload={'development': payload.model_dump(mode='json')},
+        requested_by=auth.user,
+        force_require=True,
+        notes=f'Solicitação de empreendimento {payload.code}',
+        metadata={'requested_code': payload.code, 'requested_name': payload.name},
+    )
+    raise_if_gateway_denied(gateway)
+
+    await AuditService.log(
+        db,
+        user_id=auth.user.id,
+        action='development.create.requested',
+        entity_name='development',
+        entity_id=subject_id,
+        new_values={
+            'code': payload.code,
+            'name': payload.name,
+            'approval_request_id': str(gateway.request_id) if gateway.request_id else None,
+            'reference_number': gateway.reference_number,
+            'gateway_status': gateway.status,
+        },
+    )
+
+    if is_pending(gateway):
+        await db.commit()
+        return gateway_pending_response(gateway)
+
+    # force_require=True: AUTO_EXECUTED must never happen for development.create
+    if is_auto_executed(gateway):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail='Criação directa de empreendimento não permitida — aprovação Zentra obrigatória',
+        )
+
+    raise HTTPException(status_code=500, detail='Estado de gateway inesperado')
 
 
 @router.patch('/{development_id}', response_model=DevelopmentResponse)

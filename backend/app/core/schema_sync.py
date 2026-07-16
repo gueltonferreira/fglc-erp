@@ -32,15 +32,32 @@ def alembic_config() -> Config:
     return cfg
 
 
-def run_pending_migrations() -> str:
-    """Aplica todas as migrations pendentes até head."""
+def _upgrade_alembic_to_head(connection: Connection) -> None:
+    """Executa Alembic upgrade reutilizando a ligação SQLAlchemy existente."""
     cfg = alembic_config()
-    script = ScriptDirectory.from_config(cfg)
-    head = script.get_current_head()
-    logger.info('A aplicar migrations Alembic até %s…', head)
+    cfg.attributes['connection'] = connection
     command.upgrade(cfg, 'head')
+
+
+async def _apply_pending_migrations() -> str:
+    head = get_alembic_head_revision()
+    logger.info('A aplicar migrations Alembic até %s…', head)
+    async with engine.begin() as conn:
+        await conn.run_sync(_upgrade_alembic_to_head)
     logger.info('Migrations Alembic concluídas (head=%s).', head)
     return head or ''
+
+
+def run_pending_migrations() -> str:
+    """Aplica todas as migrations pendentes até head (entry point síncrono)."""
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return asyncio.run(_apply_pending_migrations())
+    raise RuntimeError(
+        'run_pending_migrations() não pode ser chamada dentro de um event loop activo. '
+        'Use await ensure_database_ready() durante o arranque da aplicação.'
+    )
 
 
 def get_alembic_head_revision() -> str | None:
@@ -114,7 +131,7 @@ async def ensure_database_ready() -> None:
             await conn.run_sync(verify_orm_schema_sync)
         return
 
-    await asyncio.to_thread(run_pending_migrations)
+    await _apply_pending_migrations()
 
     async with engine.connect() as conn:
         await conn.run_sync(verify_lot_dimension_columns)

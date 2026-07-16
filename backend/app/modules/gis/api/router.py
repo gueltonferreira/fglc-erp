@@ -28,11 +28,25 @@ router = APIRouter(prefix='/gis', tags=['GIS'])
 @router.get('/theme')
 async def get_gis_theme(
     _auth=Depends(require_permission(PermissionCode.MAP_VIEW)),
+    db: AsyncSession = Depends(get_db),
 ):
+    from app.modules.company.services.company_settings_service import CompanySettingsService
+
+    maps = {}
+    try:
+        company = await CompanySettingsService.get_or_create(db)
+        maps = company.google_maps_config or {}
+    except Exception:
+        maps = {}
+
+    api_key = (maps.get('api_key') or settings.google_maps_api_key or '').strip() or None
+    map_id = (maps.get('map_id') or settings.google_maps_map_id or '').strip() or None
     return {
         'statuses': GIS_STATUS_LABELS,
         'theme': GIS_STATUS_THEME,
         'supported_formats': list(SUPPORTED_GEOMETRY_FORMATS),
+        'google_maps_api_key': api_key,
+        'google_maps_map_id': map_id,
     }
 
 

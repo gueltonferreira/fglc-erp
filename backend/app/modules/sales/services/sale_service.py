@@ -23,6 +23,8 @@ from app.modules.sales.services.finance_helper import SaleFinanceHelper
 from app.modules.workflow.definitions.registry import WorkflowDefinitionRegistry
 from app.modules.workflow.definitions.sale_lot import SALE_LOT_DEFINITION
 from app.modules.workflow.domain.exceptions import WorkflowNotFoundError
+from app.modules.reservations.schemas.reservation import ReservationResponse
+from app.modules.reservations.services.reservation_service import ReservationService
 from app.modules.workflow.services.sale_workflow_service import SaleWorkflowService
 
 
@@ -76,7 +78,10 @@ class SaleService:
         limit: int = 50,
         state: str | None = None,
         search: str | None = None,
+        owner_id: UUID | None = None,
     ) -> SaleListResponse:
+        from app.core.data_scope import workflow_owned_by
+
         query = (
             select(WorkflowInstance)
             .where(
@@ -88,6 +93,8 @@ class SaleService:
             )
             .order_by(WorkflowInstance.updated_at.desc())
         )
+        if owner_id:
+            query = query.where(workflow_owned_by(owner_id))
         if state:
             query = query.where(WorkflowInstance.current_state == state)
 
@@ -193,6 +200,10 @@ class SaleService:
     @staticmethod
     async def get_sale_detail(db: AsyncSession, workflow_id: UUID) -> SaleDetailResponse:
         workflow = await SaleWorkflowService.get_by_id(db, workflow_id)
+        reservation = await ReservationService.get_for_workflow(db, workflow_id)
+        reservation_response = (
+            await ReservationService._to_response(db, reservation) if reservation else None
+        )
         contract = await SaleFinanceHelper.get_contract_by_workflow(db, workflow_id)
         contract_response = SaleService._contract_to_response(contract) if contract else None
         summary = SaleService._build_summary(contract) if contract else None
@@ -201,6 +212,7 @@ class SaleService:
             summary = summary.model_copy(update={'open_receivables_count': len(open_rcv)})
         return SaleDetailResponse(
             workflow=workflow,
+            reservation=reservation_response,
             contract=contract_response,
             summary=summary,
         )

@@ -9,12 +9,23 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 from app.core.config import settings
 from app.core.database import Base
 from app.models import (  # noqa: F401
+    ApprovalDecision,
+    ApprovalDelegation,
+    ApprovalEscalationLevel,
+    ApprovalEscalationPath,
+    ApprovalExecution,
+    ApprovalOperation,
+    ApprovalPolicy,
+    ApprovalPolicyStep,
+    ApprovalRequest,
+    ApprovalRequestStep,
     AuditLog,
     CashSession,
     CommercialAgendaEvent,
     CommercialContact,
     CommercialFollowUp,
     CommercialReminder,
+    CompanySettings,
     FinancialEvent,
     Lead,
     Client,
@@ -49,8 +60,13 @@ from app.models import (  # noqa: F401
 config = context.config
 config.set_main_option("sqlalchemy.url", settings.database_url)
 
+# CRITICAL: disable_existing_loggers must stay False.
+# Default fileConfig(..., disable_existing_loggers=True) permanently disables
+# uvicorn's loggers when migrations run from FastAPI lifespan (ensure_database_ready),
+# so "Application startup complete" / "Uvicorn running" never appear and the process
+# looks hung/crashed even though the server may already be listening.
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 target_metadata = Base.metadata
 
@@ -89,7 +105,22 @@ async def run_async_migrations() -> None:
 
 
 def run_migrations_online() -> None:
-    asyncio.run(run_async_migrations())
+    # Reutilizar ligação injectada por ensure_database_ready() via config.attributes.
+    # Evita asyncio.run() dentro do event loop do Uvicorn (deadlock no arranque).
+    connection = config.attributes.get('connection')
+    if connection is not None:
+        do_run_migrations(connection)
+        return
+
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        asyncio.run(run_async_migrations())
+    else:
+        raise RuntimeError(
+            'Alembic não pode iniciar um event loop aninhado. '
+            'Use ensure_database_ready() no arranque ou o CLI `alembic upgrade head`.'
+        )
 
 
 if context.is_offline_mode():

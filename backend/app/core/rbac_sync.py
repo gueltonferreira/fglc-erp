@@ -30,12 +30,13 @@ _SYNC_PERMISSION = text(
 
 _SYNC_ROLE = text(
     """
-    INSERT INTO roles (id, code, name, description, is_active, created_at, updated_at, deleted_at)
-    VALUES (gen_random_uuid(), :code, :name, :description, true, now(), now(), NULL)
+    INSERT INTO roles (id, code, name, description, is_active, is_system, created_at, updated_at, deleted_at)
+    VALUES (gen_random_uuid(), :code, :name, :description, true, true, now(), now(), NULL)
     ON CONFLICT (code) DO UPDATE SET
         name = EXCLUDED.name,
         description = EXCLUDED.description,
         is_active = true,
+        is_system = true,
         deleted_at = NULL,
         updated_at = now()
     """
@@ -51,6 +52,19 @@ _SYNC_ROLE_PERMISSION = text(
     ON CONFLICT (role_id, permission_id) DO UPDATE SET
         deleted_at = NULL,
         updated_at = now()
+    """
+)
+
+_PRUNE_ROLE_PERMISSIONS = text(
+    """
+    UPDATE role_permissions rp
+    SET deleted_at = now(), updated_at = now()
+    FROM roles r, permissions p
+    WHERE rp.role_id = r.id
+      AND rp.permission_id = p.id
+      AND r.code = :role_code
+      AND rp.deleted_at IS NULL
+      AND NOT (p.code = ANY(:allowed_codes))
     """
 )
 
@@ -103,6 +117,13 @@ def sync_role_permissions(connection: Connection) -> None:
                     'permission_code': permission_code,
                 },
             )
+        connection.execute(
+            _PRUNE_ROLE_PERMISSIONS,
+            {
+                'role_code': str(role_code),
+                'allowed_codes': assigned,
+            },
+        )
 
 
 def sync_rbac_catalog(connection: Connection) -> None:

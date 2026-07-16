@@ -8,10 +8,13 @@ from sqlalchemy.orm import selectinload
 
 from app.core.audit_service import AuditService
 from app.models.real_estate import Payment, Receipt
+from app.modules.finance.constants import OPEN_RECEIVABLE_STATUSES
 from app.modules.finance.services.calculator import FinanceCalculator
+from app.modules.finance.services.receivable_service import ReceivableService
 from app.modules.sales.schemas.finance_inputs import PaymentReversalRequest
 from app.modules.sales.services.finance_helper import SaleFinanceHelper
 from app.modules.workflow.domain.exceptions import WorkflowRuleViolationError
+from app.models.finance_receivables import Receivable
 
 
 class ReversalService:
@@ -23,6 +26,26 @@ class ReversalService:
         *,
         user_id: UUID | None,
     ) -> Payment:
+        from app.platform.invariants.compat import run_or_workflow
+        from app.platform.invariants.context import InvariantContext
+        from app.platform.invariants.engine import InvariantEngine
+        from app.platform.invariants.operations import InvariantOperation
+
+        reverse_amount = (
+            Decimal(str(data.partial_amount)) if data.partial_amount else None
+        )
+        await run_or_workflow(
+            InvariantEngine.assert_operation(
+                db,
+                InvariantOperation.PAYMENT_REVERSE,
+                InvariantContext(
+                    payment_id=payment_id,
+                    amount=reverse_amount,
+                    user_id=user_id,
+                ),
+            )
+        )
+
         payment = (
             await db.execute(
                 select(Payment)
@@ -74,7 +97,34 @@ class ReversalService:
                     new_values={'reason': data.reason},
                 )
 
+        now = datetime.now(UTC)
+        open_receivables = (
+            await db.execute(
+                select(Receivable).where(
+                    Receivable.payment_id == payment.id,
+                    Receivable.deleted_at.is_(None),
+                    Receivable.status.in_(tuple(OPEN_RECEIVABLE_STATUSES)),
+                )
+            )
+        ).scalars().all()
+        for receivable in open_receivables:
+            receivable.status = 'settled'
+            receivable.settled_at = now
+            receivable.principal_balance = Decimal('0')
+            receivable.interest_balance = Decimal('0')
+            receivable.penalty_balance = Decimal('0')
+
         await db.flush()
+        if reverse_amount > 0:
+            await ReceivableService.log_event(
+                db,
+                contract_id=payment.contract_id,
+                event_type='payment_reversal',
+                user_id=user_id,
+                payment_id=payment.id,
+                amount=reverse_amount,
+                metadata={'reason': data.reason, 'new_status': payment.status},
+            )
         await AuditService.log(
             db,
             user_id=user_id,

@@ -7,11 +7,14 @@ import { Toaster } from '@/components/ui/sonner'
 import { ProtectedShell } from '@/components/layout/ProtectedShell'
 import { LoginPage } from '@/pages/LoginPage'
 import { DashboardPage } from '@/pages/DashboardPage'
-import { DesignSystemPage } from '@/pages/DesignSystemPage'
 import { DevelopmentsPage } from '@/pages/DevelopmentsPage'
 import { ClientsPage } from '@/pages/ClientsPage'
 import { LotsPage } from '@/pages/LotsPage'
+import { LotDetailPage } from '@/pages/LotDetailPage'
 import { UsersPage } from '@/pages/UsersPage'
+import { RolesPage } from '@/pages/RolesPage'
+import { ProfilePage } from '@/pages/ProfilePage'
+import { ChangePasswordPage } from '@/pages/ChangePasswordPage'
 import { LeadsPage } from '@/pages/crm/LeadsPage'
 import { PipelinePage } from '@/pages/crm/PipelinePage'
 import { AgendaPage } from '@/pages/crm/AgendaPage'
@@ -19,11 +22,24 @@ import { ContractsPage } from '@/pages/contracts/ContractsPage'
 import { ContractDetailPage } from '@/pages/contracts/ContractDetailPage'
 import { SalesPage } from '@/pages/sales/SalesPage'
 import { SaleDetailPage } from '@/pages/sales/SaleDetailPage'
+import { StartSaleFromLotPage } from '@/pages/sales/StartSaleFromLotPage'
 import { ReservationsPage } from '@/pages/reservations/ReservationsPage'
 import { ReceiptsPage } from '@/pages/receipts/ReceiptsPage'
 import { MapPage } from '@/pages/gis/MapPage'
 import { DataImportPage } from '@/pages/admin/DataImportPage'
-import { DemoPage } from '@/pages/DemoPage'
+import { AuditPage } from '@/pages/admin/AuditPage'
+import { CompanySettingsPage } from '@/pages/settings/CompanySettingsPage'
+import { ApprovalsInboxPage } from '@/pages/approvals/ApprovalsInboxPage'
+import { ApprovalsHistoryPage } from '@/pages/approvals/ApprovalsHistoryPage'
+import { ApprovalDetailPage } from '@/pages/approvals/ApprovalDetailPage'
+import { ApprovalPoliciesPage } from '@/pages/approvals/admin/ApprovalPoliciesPage'
+import { ApprovalEscalationsPage } from '@/pages/approvals/admin/ApprovalEscalationsPage'
+import { ApprovalDelegationsPage } from '@/pages/approvals/admin/ApprovalDelegationsPage'
+import {
+  FinanceTaskDetailPage,
+  FinanceTasksQueuePage,
+} from '@/pages/finance/FinanceTasksQueuePage'
+import { PostSaleServicesPage } from '@/pages/post-sale/PostSaleServicesPage'
 import { ProtectedRoute, PublicRoute } from '@/routes/ProtectedRoute'
 import { PERMISSIONS } from '@/types/auth'
 
@@ -40,13 +56,9 @@ export default function App() {
                 </Route>
 
                 <Route element={<ProtectedRoute />}>
+                  <Route path="/change-password" element={<ChangePasswordPage />} />
                   <Route element={<ProtectedShell />}>
                     <Route path="/dashboard" element={<DashboardPage />} />
-                    <Route path="/design-system" element={<DesignSystemPage />} />
-
-                    <Route element={<ProtectedRoute permission={PERMISSIONS.WORKFLOW_SALES_VIEW} />}>
-                      <Route path="/demo" element={<DemoPage />} />
-                    </Route>
 
                     <Route element={<ProtectedRoute permission={PERMISSIONS.LEADS_VIEW} />}>
                       <Route path="/crm/leads" element={<LeadsPage />} />
@@ -71,6 +83,11 @@ export default function App() {
 
                     <Route element={<ProtectedRoute permission={PERMISSIONS.LOTS_VIEW} />}>
                       <Route path="/lots" element={<LotsPage />} />
+                      <Route path="/lots/:id" element={<LotDetailPage />} />
+                    </Route>
+
+                    <Route element={<ProtectedRoute permission={PERMISSIONS.WORKFLOW_SALES_CREATE} />}>
+                      <Route path="/sales/start" element={<StartSaleFromLotPage />} />
                     </Route>
 
                     <Route element={<ProtectedRoute permission={PERMISSIONS.WORKFLOW_SALES_VIEW} />}>
@@ -93,13 +110,48 @@ export default function App() {
                       <Route path="/receipts" element={<ReceiptsPage />} />
                     </Route>
 
+                    <Route element={<ProtectedRoute permission={PERMISSIONS.FINANCE_TASKS_VIEW} />}>
+                      <Route path="/finance/tasks" element={<FinanceTasksQueuePage />} />
+                      <Route path="/finance/tasks/:id" element={<FinanceTaskDetailPage />} />
+                    </Route>
+
+                    <Route element={<ProtectedRoute permission={PERMISSIONS.SERVICES_VIEW} />}>
+                      <Route path="/post-sale/services" element={<PostSaleServicesPage />} />
+                    </Route>
+
                     <Route element={<ProtectedRoute permission={PERMISSIONS.DATA_IMPORT_VIEW} />}>
                       <Route path="/admin/import" element={<DataImportPage />} />
+                    </Route>
+
+                    <Route element={<ProtectedRoute permission={PERMISSIONS.AUDIT_VIEW} />}>
+                      <Route path="/admin/audit" element={<AuditPage />} />
+                    </Route>
+
+                    <Route element={<ProtectedRoute permission={PERMISSIONS.SETTINGS_VIEW} />}>
+                      <Route path="/settings/company" element={<CompanySettingsPage />} />
+                    </Route>
+
+                    <Route element={<ProtectedRoute permission={PERMISSIONS.APPROVALS_MANAGE} />}>
+                      <Route path="/approvals/admin/policies" element={<ApprovalPoliciesPage />} />
+                      <Route path="/approvals/admin/escalations" element={<ApprovalEscalationsPage />} />
+                      <Route path="/approvals/admin/delegations" element={<ApprovalDelegationsPage />} />
+                    </Route>
+
+                    <Route element={<ProtectedRoute permission={PERMISSIONS.APPROVALS_VIEW} />}>
+                      <Route path="/approvals/inbox" element={<ApprovalsInboxPage />} />
+                      <Route path="/approvals/history" element={<ApprovalsHistoryPage />} />
+                      <Route path="/approvals/:id" element={<ApprovalDetailPage />} />
                     </Route>
 
                     <Route element={<ProtectedRoute permission={PERMISSIONS.USERS_VIEW} />}>
                       <Route path="/users" element={<UsersPage />} />
                     </Route>
+
+                    <Route element={<ProtectedRoute permission={PERMISSIONS.ROLES_MANAGE} />}>
+                      <Route path="/roles" element={<RolesPage />} />
+                    </Route>
+
+                    <Route path="/profile" element={<ProfilePage />} />
                   </Route>
                 </Route>
 

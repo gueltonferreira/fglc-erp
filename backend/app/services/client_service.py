@@ -4,6 +4,8 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit_service import AuditService
+from app.core.data_scope import owned_client_ids_query
+from app.core.sequence import allocate_next_code
 from app.models.real_estate import Client
 from app.schemas.client import ClientCreate, ClientUpdate
 
@@ -14,9 +16,19 @@ class ClientService:
         return query.where(Client.deleted_at.is_(None))
 
     @staticmethod
-    async def list(db: AsyncSession, *, skip: int = 0, limit: int = 50, search: str | None = None):
+    async def list(
+        db: AsyncSession,
+        *,
+        skip: int = 0,
+        limit: int = 50,
+        search: str | None = None,
+        owner_id: UUID | None = None,
+    ):
         query = select(Client).order_by(Client.full_name)
         query = ClientService._active(query)
+        if owner_id:
+            owned = owned_client_ids_query(owner_id).subquery()
+            query = query.where(Client.id.in_(select(owned.c.client_id)))
         if search:
             term = f'%{search.strip()}%'
             query = query.where(
@@ -42,8 +54,29 @@ class ClientService:
         return result.scalar_one_or_none()
 
     @staticmethod
+    async def number_taken(db: AsyncSession, client_number: str) -> bool:
+        """True if the number exists for any row (including soft-deleted)."""
+        result = await db.execute(
+            select(Client.id).where(Client.client_number == client_number).limit(1)
+        )
+        return result.scalar_one_or_none() is not None
+
+    @staticmethod
+    async def _next_client_number(db: AsyncSession) -> str:
+        return await allocate_next_code(
+            db,
+            table='clients',
+            column='client_number',
+            regex=r'^CLI-([0-9]+)$',
+            format_spec='CLI-{n:04d}',
+            lock_key=41001,
+        )
+
+    @staticmethod
     async def create(db: AsyncSession, data: ClientCreate, *, user_id: UUID | None = None) -> Client:
         payload = data.model_dump()
+        if not payload.get('client_number'):
+            payload['client_number'] = await ClientService._next_client_number(db)
         if payload.get('email') is not None:
             payload['email'] = str(payload['email']).lower()
         client = Client(**payload)

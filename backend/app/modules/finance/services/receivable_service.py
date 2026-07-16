@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.finance_receivables import FinancialEvent, Receivable
@@ -24,23 +24,15 @@ class ReceivableService:
 
     @staticmethod
     async def _next_reference(db: AsyncSession) -> str:
-        year = datetime.now(UTC).year
-        await db.execute(text('SELECT pg_advisory_xact_lock(:key)'), {'key': int(f'6{year}')})
-        regex = f'^RCV-{year}-([0-9]+)$'
-        max_seq = (
-            await db.execute(
-                text(
-                    """
-                    SELECT COALESCE(
-                        MAX(CAST(regexp_replace(reference_number, :regex, '\\1') AS INTEGER)), 0
-                    )
-                    FROM receivables WHERE reference_number ~ :regex
-                    """
-                ),
-                {'regex': regex},
-            )
-        ).scalar_one()
-        return f'RCV-{year}-{(max_seq + 1):04d}'
+        from app.core.sequence import allocate_yearly_code
+
+        return await allocate_yearly_code(
+            db,
+            table='receivables',
+            column='reference_number',
+            code_prefix='RCV',
+            lock_namespace=6,
+        )
 
     @staticmethod
     async def sync_for_payment(

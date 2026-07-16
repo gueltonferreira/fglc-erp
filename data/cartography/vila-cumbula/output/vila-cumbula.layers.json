@@ -1,0 +1,53 @@
+{
+  "development": "Vila Cumbula",
+  "crs": "EPSG:32737",
+  "source": "vila-cumbula-planta-oficial.pdf",
+  "layers": [
+    {
+      "id": "limites",
+      "label": "Limites do terreno",
+      "svg_group": "limites",
+      "feature_count": 12186,
+      "description": "Perímetro do parcelamento e divisórias estruturais (linhas longas ≥15 m)."
+    },
+    {
+      "id": "ruas",
+      "label": "Ruas e vias",
+      "svg_group": "ruas",
+      "feature_count": 3842,
+      "description": "Eixo viário interno incluindo corredor central e ruas de quadra (≥80 m). Estrada Posto-Filipe identificada na legenda da planta."
+    },
+    {
+      "id": "lotes",
+      "label": "Divisórias de lotes",
+      "svg_group": "lotes",
+      "feature_count": 180682,
+      "description": "Segmentos de contorno dos talhões. Poligonização fechada e associação a lot.id reservada para Fase 2."
+    },
+    {
+      "id": "areas-irregulares",
+      "label": "Áreas irregulares / ocupação",
+      "svg_group": "areas-irregulares",
+      "feature_count": 40,
+      "description": "Polígonos de hachura (vestígios de ocupação), talhões perimetrais não rectangulares e espaços não parcelados."
+    },
+    {
+      "id": "rotulos-lotes",
+      "label": "Numeração dos lotes",
+      "svg_group": "rotulos-lotes",
+      "feature_count": 0,
+      "description": "Camada reservada — numeração preservada no PDF raster; extracção OCR/manual na Fase 2."
+    }
+  ],
+  "legend_from_source": {
+    "parcela": "xxx",
+    "ocupacao": "Área com vestígios de ocupação",
+    "estrada_posto_filipe": "Estrada Posto-Filipe",
+    "limites_terreno": "Limites do terreno"
+  },
+  "site_metadata": {
+    "area_ha_declared": 115.52,
+    "location": "Povoado de Filipe, Posto Administrativo de Catembe Nsime",
+    "owner": "Família Cumbula"
+  }
+}

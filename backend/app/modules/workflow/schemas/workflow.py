@@ -93,6 +93,23 @@ class SaleWorkflowStart(BaseModel):
     lot_id: UUID | None = None
 
 
+class ReserveFromLotRequest(BaseModel):
+    """Inicia venda a partir de um lote disponível (mapa GIS / ficha do lote)."""
+
+    lot_id: UUID
+    client_id: UUID | None = None
+    full_name: str | None = Field(default=None, min_length=2, max_length=255)
+    email: str | None = None
+    phone: str | None = Field(default=None, max_length=50)
+    notes: str | None = None
+
+    @model_validator(mode='after')
+    def require_client_or_name(self):
+        if not self.client_id and not self.full_name:
+            raise ValueError('Indique um cliente existente ou o nome para criar o lead')
+        return self
+
+
 class SaleWorkflowLink(BaseModel):
     client_id: UUID | None = None
     lot_id: UUID | None = None
@@ -147,6 +164,7 @@ class WorkflowCommandResponse(BaseModel):
     blockers: list[str] = Field(default_factory=list)
     next_state: str | None = None
     required_permission: str | None = None
+    finance_task: dict | None = None
 
 
 class WorkflowAdvanceResult(BaseModel):

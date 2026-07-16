@@ -15,7 +15,7 @@ class GisLotStatus(StrEnum):
 GIS_STATUS_LABELS: dict[str, str] = {
     GisLotStatus.AVAILABLE: 'Disponível',
     GisLotStatus.RESERVED: 'Reservado',
-    GisLotStatus.IN_PAYMENT: 'Em Pagamento',
+    GisLotStatus.IN_PAYMENT: 'Negociação',
     GisLotStatus.SOLD: 'Quitado',
     GisLotStatus.CANCELLED: 'Cancelado',
     GisLotStatus.BLOCKED: 'Bloqueado',
@@ -28,13 +28,13 @@ GIS_STATUS_THEME: dict[str, dict[str, str]] = {
         'fillOpacity': '0.45',
     },
     GisLotStatus.RESERVED: {
-        'stroke': '#2563eb',
-        'fill': '#3b82f6',
+        'stroke': '#ca8a04',
+        'fill': '#eab308',
         'fillOpacity': '0.5',
     },
     GisLotStatus.IN_PAYMENT: {
-        'stroke': '#ca8a04',
-        'fill': '#eab308',
+        'stroke': '#2563eb',
+        'fill': '#3b82f6',
         'fillOpacity': '0.5',
     },
     GisLotStatus.SOLD: {
@@ -56,4 +56,4 @@ GIS_STATUS_THEME: dict[str, dict[str, str]] = {
 
 GIS_LAYER_TYPES = ('lots', 'blocks', 'labels', 'grid')
 
-SUPPORTED_GEOMETRY_FORMATS = ('geojson', 'svg', 'dxf')
+SUPPORTED_GEOMETRY_FORMATS = ('geojson',)

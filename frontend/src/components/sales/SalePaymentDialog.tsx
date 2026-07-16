@@ -2,7 +2,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import type { Payment } from '@/types/sales'
-import { formatMoney } from '@/lib/sale-utils'
+import { formatMoney, formatPaymentOwed } from '@/lib/sale-utils'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -44,12 +44,14 @@ export function SalePaymentDialog({
   onOpenChange,
   onSubmit,
 }: SalePaymentDialogProps) {
+  const owed = payment ? Number(payment.current_balance ?? 0) || undefined : undefined
+
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
     values: payment
       ? {
-          amount_paid: Number(payment.amount_due),
-          payment_method: '',
+          amount_paid: owed ?? Number(payment.amount_due) - Number(payment.amount_paid),
+          payment_method: 'numerario',
           bank_reference: '',
         }
       : undefined,
@@ -63,7 +65,10 @@ export function SalePaymentDialog({
         </DialogHeader>
         {payment && (
           <p className="text-sm text-muted-foreground">
-            Valor em dívida: {formatMoney(payment.amount_due)}
+            Saldo em dívida: {formatPaymentOwed(payment)}
+            {Number(payment.amount_paid) > 0 && (
+              <> · Já pago: {formatMoney(payment.amount_paid)}</>
+            )}
           </p>
         )}
         <Form {...form}>
@@ -73,7 +78,7 @@ export function SalePaymentDialog({
               name="amount_paid"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Valor pago (MT)</FormLabel>
+                  <FormLabel>Valor pago (Mt)</FormLabel>
                   <FormControl>
                     <Input type="number" min={0} step="0.01" {...field} />
                   </FormControl>

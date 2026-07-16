@@ -19,6 +19,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
 from app.models.mixins import TimestampMixin, UUIDPrimaryKeyMixin
+from app.models.tenant import FGLC_TENANT_ID
 from app.models.user import User
 
 
@@ -65,11 +66,20 @@ class UserPermission(Base, TimestampMixin):
 class Development(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     __tablename__ = "developments"
     __table_args__ = (
+        UniqueConstraint('tenant_id', 'code', name='uq_developments_tenant_code'),
         Index("ix_developments_status_active", "status", "is_active", "deleted_at"),
         Index("ix_developments_location", "province", "city"),
+        Index('ix_developments_tenant_id', 'tenant_id'),
     )
 
-    code: Mapped[str] = mapped_column(String(50), unique=True, index=True, nullable=False)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey('tenants.id', ondelete='RESTRICT'),
+        nullable=False,
+        default=FGLC_TENANT_ID,
+        index=True,
+    )
+    code: Mapped[str] = mapped_column(String(50), index=True, nullable=False)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     address: Mapped[str | None] = mapped_column(String(255), nullable=True)
@@ -83,6 +93,12 @@ class Development(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     gis_config: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     finance_config: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    approval_request_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey('approval_requests.id', ondelete='SET NULL'),
+        nullable=True,
+        index=True,
+    )
 
     lots: Mapped[list["Lot"]] = relationship("Lot", back_populates="development")
     development_map: Mapped["DevelopmentMap | None"] = relationship(
@@ -95,11 +111,20 @@ class Development(Base, UUIDPrimaryKeyMixin, TimestampMixin):
 class Client(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     __tablename__ = "clients"
     __table_args__ = (
+        UniqueConstraint('tenant_id', 'client_number', name='uq_clients_tenant_client_number'),
         Index("ix_clients_name_active", "full_name", "is_active", "deleted_at"),
         Index("ix_clients_identity", "document_type", "document_number"),
+        Index('ix_clients_tenant_id', 'tenant_id'),
     )
 
-    client_number: Mapped[str] = mapped_column(String(50), unique=True, index=True, nullable=False)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey('tenants.id', ondelete='RESTRICT'),
+        nullable=False,
+        default=FGLC_TENANT_ID,
+        index=True,
+    )
+    client_number: Mapped[str] = mapped_column(String(50), index=True, nullable=False)
     full_name: Mapped[str] = mapped_column(String(255), nullable=False)
     document_type: Mapped[str | None] = mapped_column(String(50), nullable=True)
     document_number: Mapped[str | None] = mapped_column(String(100), index=True, nullable=True)

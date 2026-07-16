@@ -45,9 +45,12 @@ router = APIRouter(prefix='/finance', tags=['Financeiro'])
 
 @router.get('/dashboard', response_model=FinanceDashboardResponse)
 async def finance_dashboard(
-    _auth=Depends(require_permission(PermissionCode.RECEIVABLES_VIEW)),
+    auth=Depends(require_permission(PermissionCode.RECEIVABLES_VIEW)),
     db: AsyncSession = Depends(get_db),
 ):
+    from app.core.data_scope import assert_company_finance_access
+
+    assert_company_finance_access(auth)
     return await FinanceDashboardService.get_dashboard(db)
 
 
@@ -108,7 +111,57 @@ async def early_settlement(
     auth=Depends(require_permission(PermissionCode.PAYMENTS_CREATE)),
     db: AsyncSession = Depends(get_db),
 ):
+    from decimal import Decimal
+
+    from app.modules.approvals.constants import OperationCode
+    from app.modules.approvals.http import (
+        gateway_pending_response,
+        is_auto_executed,
+        is_pending,
+        raise_if_gateway_denied,
+    )
+    from app.modules.approvals.services.gateway import ApprovalGateway
+
     try:
+        discount = Decimal(str(payload.discount_amount or 0))
+        # Estimar % sobre o unpaid do contrato (melhor esforço)
+        contract = await SaleFinanceHelper.get_contract_with_payments(db, contract_id)
+        unpaid = Decimal('0')
+        if contract:
+            for p in contract.payments or []:
+                if getattr(p, 'deleted_at', None):
+                    continue
+                due = Decimal(str(p.amount_due or 0))
+                paid = Decimal(str(p.amount_paid or 0))
+                unpaid += max(due - paid, Decimal('0'))
+        discount_pct = float((discount / unpaid) * 100) if unpaid > 0 else 0.0
+
+        if discount > 0:
+            gateway = await ApprovalGateway.submit(
+                db,
+                operation_code=OperationCode.DISCOUNT_APPLY,
+                subject_type='contract',
+                subject_id=contract_id,
+                payload={
+                    'discount_amount': str(discount),
+                    'discount_pct': discount_pct,
+                    'operation': 'early_settlement',
+                    'payment_method': payload.payment_method,
+                    'bank_reference': payload.bank_reference,
+                    'notes': payload.notes,
+                },
+                requested_by=auth.user,
+                context={'discount_pct': discount_pct, 'amount': float(discount)},
+                amount=discount,
+                notes=payload.notes,
+            )
+            raise_if_gateway_denied(gateway)
+            if is_pending(gateway):
+                await db.commit()
+                return gateway_pending_response(gateway)
+            if not is_auto_executed(gateway):
+                raise HTTPException(status_code=500, detail='Estado de gateway inesperado')
+
         results = await EarlySettlementService.settle(
             db, contract_id, payload, user_id=auth.user.id
         )
@@ -131,7 +184,37 @@ async def reverse_payment(
     auth=Depends(require_permission(PermissionCode.PAYMENTS_REVERSE)),
     db: AsyncSession = Depends(get_db),
 ):
+    from app.modules.approvals.constants import OperationCode
+    from app.modules.approvals.http import (
+        gateway_pending_response,
+        is_auto_executed,
+        is_pending,
+        raise_if_gateway_denied,
+    )
+    from app.modules.approvals.services.gateway import ApprovalGateway
+
     try:
+        gateway = await ApprovalGateway.submit(
+            db,
+            operation_code=OperationCode.PAYMENT_REVERSE,
+            subject_type='payment',
+            subject_id=payment_id,
+            payload={
+                'reason': payload.reason,
+                'partial_amount': (
+                    str(payload.partial_amount) if payload.partial_amount is not None else None
+                ),
+            },
+            requested_by=auth.user,
+            notes=payload.reason,
+        )
+        raise_if_gateway_denied(gateway)
+        if is_pending(gateway):
+            await db.commit()
+            return gateway_pending_response(gateway)
+        if not is_auto_executed(gateway):
+            raise HTTPException(status_code=500, detail='Estado de gateway inesperado')
+
         payment = await ReversalService.reverse_payment(
             db, payment_id, payload, user_id=auth.user.id
         )
@@ -148,7 +231,32 @@ async def cancel_receipt(
     auth=Depends(require_permission(PermissionCode.RECEIPTS_CANCEL)),
     db: AsyncSession = Depends(get_db),
 ):
+    from app.modules.approvals.constants import OperationCode
+    from app.modules.approvals.http import (
+        gateway_pending_response,
+        is_auto_executed,
+        is_pending,
+        raise_if_gateway_denied,
+    )
+    from app.modules.approvals.services.gateway import ApprovalGateway
+
     try:
+        gateway = await ApprovalGateway.submit(
+            db,
+            operation_code=OperationCode.RECEIPT_CANCEL,
+            subject_type='receipt',
+            subject_id=receipt_id,
+            payload={'reason': payload.reason},
+            requested_by=auth.user,
+            notes=payload.reason,
+        )
+        raise_if_gateway_denied(gateway)
+        if is_pending(gateway):
+            await db.commit()
+            return gateway_pending_response(gateway)
+        if not is_auto_executed(gateway):
+            raise HTTPException(status_code=500, detail='Estado de gateway inesperado')
+
         receipt = await ReceiptService.cancel(db, receipt_id, payload.reason, user_id=auth.user.id)
         await db.commit()
         return {'id': str(receipt.id), 'status': receipt.status}
@@ -183,12 +291,16 @@ def _receivable_response(r, payment=None) -> ReceivableResponse:
 @router.get('/contracts/{contract_id}/receivables', response_model=list[ReceivableResponse])
 async def list_receivables(
     contract_id: UUID,
-    _auth=Depends(require_permission(PermissionCode.RECEIVABLES_VIEW)),
+    auth=Depends(require_permission(PermissionCode.RECEIVABLES_VIEW)),
     db: AsyncSession = Depends(get_db),
 ):
+    from app.core.data_scope import forbid_foreign_record, is_own_data_scoped
+
     contract = await SaleFinanceHelper.get_contract_with_payments(db, contract_id)
     if not contract:
         raise HTTPException(status_code=404, detail='Contrato não encontrado')
+    if is_own_data_scoped(auth) and contract.seller_id != auth.user.id:
+        forbid_foreign_record('Acesso não autorizado a este contrato')
     payments_by_id = {p.id: p for p in contract.payments}
     rows = await ReceivableService.list_open_for_contract(db, contract_id)
     return [_receivable_response(r, payments_by_id.get(r.payment_id)) for r in rows]

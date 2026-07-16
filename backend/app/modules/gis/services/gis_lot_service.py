@@ -6,11 +6,14 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.real_estate import Client, Contract, Development, Lot
+from app.models.user import User
 from app.models.workflow import WorkflowInstance
 from app.modules.gis.constants import GIS_LAYER_TYPES, GIS_STATUS_LABELS, GIS_STATUS_THEME
 from app.modules.gis.schemas.gis import (
     DevelopmentMapResponse,
     GisLayerState,
+    GisLatLng,
+    GisLatLngBounds,
     GisLotObject,
     GisMapBounds,
     GisMapResponse,
@@ -19,7 +22,7 @@ from app.modules.gis.schemas.gis import (
     GisSearchResponse,
     GisStatusThemeItem,
 )
-from app.modules.gis.services.geometry import parse_stored_coordinates
+from app.modules.gis.services.geometry import parse_stored_coordinates, wgs84_geometry_from_stored
 from app.modules.gis.services.development_map_service import DevelopmentMapService
 
 
@@ -53,14 +56,23 @@ class GisLotService:
         *,
         client_name: str | None = None,
         workflow: WorkflowInstance | None = None,
+        gis_config: dict | None = None,
     ) -> GisLotObject:
         geom = parse_stored_coordinates(lot.coordinates)
         polygon = None
+        polygon_wgs84 = None
         centroid = None
+        centroid_wgs84 = None
         if geom:
             coords = geom['geometry']['coordinates']
             polygon = GisPolygon(coordinates=coords)
             centroid = geom.get('centroid')
+            wgs84 = wgs84_geometry_from_stored(lot.coordinates, gis_config)
+            if wgs84:
+                polygon_wgs84 = GisPolygon(coordinates=wgs84['geometry']['coordinates'])
+                c = wgs84.get('centroid')
+                if c and len(c) >= 2:
+                    centroid_wgs84 = GisLatLng(lat=c[1], lng=c[0])
 
         return GisLotObject(
             id=lot.id,
@@ -68,7 +80,9 @@ class GisLotService:
             lot_number=lot.lot_number,
             block=lot.block,
             polygon=polygon,
+            polygon_wgs84=polygon_wgs84,
             centroid=centroid,
+            centroid_wgs84=centroid_wgs84,
             width=lot.width,
             length=lot.length,
             area=lot.area,
@@ -111,6 +125,7 @@ class GisLotService:
 
         gis_lots: list[GisLotObject] = []
         bounds_acc: list[dict[str, float]] = []
+        bounds_wgs84_acc: list[dict[str, float]] = []
         with_geom = 0
 
         for lot in lots:
@@ -118,7 +133,12 @@ class GisLotService:
             client_name = None
             if wf and wf.client_id and wf.client_id in clients:
                 client_name = clients[wf.client_id].full_name
-            obj = GisLotService._lot_to_gis(lot, client_name=client_name, workflow=wf)
+            obj = GisLotService._lot_to_gis(
+                lot,
+                client_name=client_name,
+                workflow=wf,
+                gis_config=development.gis_config,
+            )
             gis_lots.append(obj)
             if obj.has_geometry and obj.polygon:
                 ring = obj.polygon.coordinates[0]
@@ -128,8 +148,18 @@ class GisLotService:
                     'minX': min(xs), 'minY': min(ys), 'maxX': max(xs), 'maxY': max(ys),
                 })
                 with_geom += 1
+            if obj.polygon_wgs84:
+                ring = obj.polygon_wgs84.coordinates[0]
+                bounds_wgs84_acc.append({
+                    'south': min(p[1] for p in ring),
+                    'north': max(p[1] for p in ring),
+                    'west': min(p[0] for p in ring),
+                    'east': max(p[0] for p in ring),
+                })
 
         bounds = None
+        bounds_wgs84 = None
+        map_center = None
         if bounds_acc:
             bounds = GisMapBounds(
                 min_x=min(b['minX'] for b in bounds_acc),
@@ -146,6 +176,25 @@ class GisLotService:
                 max_y=float(b['maxY']),
             )
 
+        if bounds_wgs84_acc:
+            bounds_wgs84 = GisLatLngBounds(
+                south=min(b['south'] for b in bounds_wgs84_acc),
+                north=max(b['north'] for b in bounds_wgs84_acc),
+                west=min(b['west'] for b in bounds_wgs84_acc),
+                east=max(b['east'] for b in bounds_wgs84_acc),
+            )
+            map_center = GisLatLng(
+                lat=(bounds_wgs84.south + bounds_wgs84.north) / 2,
+                lng=(bounds_wgs84.west + bounds_wgs84.east) / 2,
+            )
+        elif development.gis_config:
+            anchor = development.gis_config.get('anchor')
+            if isinstance(anchor, dict):
+                lat = anchor.get('lat') or anchor.get('latitude')
+                lng = anchor.get('lng') or anchor.get('lon') or anchor.get('longitude')
+                if lat is not None and lng is not None:
+                    map_center = GisLatLng(lat=float(lat), lng=float(lng))
+
         development_map = await DevelopmentMapService.get_for_development(db, development_id)
         map_response = None
         if development_map:
@@ -158,6 +207,8 @@ class GisLotService:
             development_map=map_response,
             lots=gis_lots,
             bounds=bounds,
+            bounds_wgs84=bounds_wgs84,
+            map_center=map_center,
             theme=GisLotService._theme(),
             layers=GisLotService._layers(),
             lots_with_geometry=with_geom,
@@ -193,8 +244,9 @@ class GisLotService:
                     )
                 )
 
-        if payload.client or payload.phone:
+        if payload.client or payload.phone or payload.owner:
             term_client = f'%{payload.client.strip()}%' if payload.client else None
+            term_owner = f'%{payload.owner.strip()}%' if payload.owner else None
             term_phone = f'%{payload.phone.strip()}%' if payload.phone else None
             query = query.outerjoin(
                 WorkflowInstance,
@@ -203,6 +255,8 @@ class GisLotService:
                     WorkflowInstance.deleted_at.is_(None),
                 ),
             ).outerjoin(Client, Client.id == WorkflowInstance.client_id)
+            if term_owner:
+                query = query.outerjoin(User, User.id == WorkflowInstance.owner_id)
             client_filters = []
             if term_client:
                 client_filters.append(
@@ -211,6 +265,8 @@ class GisLotService:
                         Client.client_number.ilike(term_client),
                     )
                 )
+            if term_owner:
+                client_filters.append(User.full_name.ilike(term_owner))
             if term_phone:
                 client_filters.append(
                     or_(
@@ -231,6 +287,9 @@ class GisLotService:
         result = await db.execute(query.order_by(Lot.block, Lot.lot_number))
         lots = list(result.scalars().unique().all())
 
+        development = await db.get(Development, payload.development_id)
+        gis_config = development.gis_config if development else None
+
         wf_map: dict[UUID, WorkflowInstance] = {}
         if lots:
             wf_r = await db.execute(
@@ -242,7 +301,11 @@ class GisLotService:
             wf_map = {w.lot_id: w for w in wf_r.scalars().all() if w.lot_id}
 
         items = [
-            GisLotService._lot_to_gis(lot, workflow=wf_map.get(lot.id))
+            GisLotService._lot_to_gis(
+                lot,
+                workflow=wf_map.get(lot.id),
+                gis_config=gis_config,
+            )
             for lot in lots
         ]
         return GisSearchResponse(items=items, total=len(items))
