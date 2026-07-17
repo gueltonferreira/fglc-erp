@@ -47,5 +47,10 @@ logs/
 *.db
 *.sqlite3
 
+# Backups (production dumps)
+backups/
+*.dump
+*.dump.manifest.json
+
 # Docker
 docker/data/

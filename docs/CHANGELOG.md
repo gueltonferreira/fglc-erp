@@ -25,6 +25,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Numbered docs (`
 
 ### Added (RC1)
 
+- **Production backup & restore (Phase 7)** — `scripts/backup/` manual/daily backup, restore with validation, manifest checksums, and `tests/test_backup_restore.py` round-trip regression. See `docs/backup.md`.
 - **Authentication readiness** — startup validation verifies seeded admin user, password hash, and JWT generation; `/health` includes `auth.ready`; regression tests in `test_auth_readiness.py`.
 - **Financial reports (Phase 6)** — `/api/v1/finance/reports/*` (cash, revenue, installments, penalties, sales breakdowns, contract status, cashier reconciliation) with JSON/XLSX/PDF export, RBAC, tenant isolation, and audit.
 - **Permanent knowledge base** (`docs/00`–`07`, `CHANGELOG.md`) — self-documenting repository for AI agents.
