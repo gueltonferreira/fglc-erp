@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -13,6 +14,13 @@ from fastapi.testclient import TestClient
 from app.modules.approvals.constants import GatewayStatus
 
 _BACKEND_DIR = Path(__file__).resolve().parents[1]
+
+os.environ['FGLC_ENFORCE_DEVELOPMENT_CREATE'] = '1'
+
+
+@pytest.fixture(autouse=True)
+def enforce_zentra_development_gate(monkeypatch):
+    monkeypatch.setattr('app.core.config.settings.enforce_development_create', True)
 
 
 def _login(client: TestClient, email: str, password: str) -> str:

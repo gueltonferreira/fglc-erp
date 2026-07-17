@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import AuthenticatedUser, get_authenticated_user
+from app.core.config import settings
 from app.core.database import get_db
 from app.core.permissions import PermissionCode, RoleCode
 from app.modules.company.services.company_settings_service import CompanySettingsService
@@ -190,5 +191,6 @@ async def platform_capabilities(
         'can_approve_developments': (
             is_pa or PermissionCode.DEVELOPMENTS_APPROVE in auth.permissions
         ),
+        'development_create_requires_zentra_approval': settings.enforce_development_create,
         'platform_mutations_allowed': is_pa,
     }

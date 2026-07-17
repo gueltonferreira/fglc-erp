@@ -1,17 +1,22 @@
 import { Copy, Landmark } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { usePermission } from '@/hooks/usePermission'
 import { formatMoney } from '@/lib/sale-utils'
 import { notify } from '@/lib/notify'
 import { formatDateTime } from '@/lib/locale'
 import type { FinanceTaskSummary } from '@/types/workflow'
+import { PERMISSIONS } from '@/types/auth'
 
 interface FinanceHandoffPanelProps {
   task: FinanceTaskSummary
 }
 
 export function FinanceHandoffPanel({ task }: FinanceHandoffPanelProps) {
+  const { hasPermission } = usePermission()
+  const canConfirm = hasPermission(PERMISSIONS.FINANCE_TASKS_CONFIRM)
   const copyCode = async () => {
     try {
       await navigator.clipboard.writeText(task.task_code)
@@ -55,9 +60,24 @@ export function FinanceHandoffPanel({ task }: FinanceHandoffPanelProps) {
           </div>
         </div>
         <p className="text-muted-foreground">
-          Entregue o código <strong>{task.task_code}</strong> ao Caixa. Criado em{' '}
-          {formatDateTime(task.created_at)}.
+          {canConfirm ? (
+            <>
+              Confirme a entrada na fila do Caixa ou entregue o código{' '}
+              <strong>{task.task_code}</strong> a outro utilizador. Criado em{' '}
+              {formatDateTime(task.created_at)}.
+            </>
+          ) : (
+            <>
+              Entregue o código <strong>{task.task_code}</strong> ao Caixa. Criado em{' '}
+              {formatDateTime(task.created_at)}.
+            </>
+          )}
         </p>
+        {canConfirm && task.status === 'pending' ? (
+          <Button asChild size="sm">
+            <Link to={`/finance/tasks/${task.id}`}>Confirmar pagamento</Link>
+          </Button>
+        ) : null}
       </CardContent>
     </Card>
   )

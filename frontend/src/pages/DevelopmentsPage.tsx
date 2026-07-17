@@ -38,6 +38,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { notify } from '@/lib/notify'
+import { api } from '@/services/api'
 import { developmentService } from '@/services/resources'
 import type { Development } from '@/types/development'
 import { PERMISSIONS } from '@/types/auth'
@@ -71,6 +72,16 @@ export function DevelopmentsPage() {
     queryKey: ['developments', search],
     queryFn: () => developmentService.list({ search: search || undefined, limit: 100 }),
   })
+
+  const { data: platformCaps } = useQuery({
+    queryKey: ['platform', 'capabilities'],
+    queryFn: () =>
+      api
+        .get<{ development_create_requires_zentra_approval?: boolean }>('/platform/capabilities')
+        .then((r) => r.data),
+  })
+  const requiresZentraApproval =
+    platformCaps?.development_create_requires_zentra_approval ?? true
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -172,12 +183,16 @@ export function DevelopmentsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Empreendimentos"
-        description="Gestão dos empreendimentos. Novos empreendimentos requerem aprovação Zentra."
+        description={
+          requiresZentraApproval
+            ? 'Gestão dos empreendimentos. Novos empreendimentos requerem aprovação Zentra.'
+            : 'Gestão dos empreendimentos e quadras.'
+        }
         actions={
           <Can permission={PERMISSIONS.DEVELOPMENTS_CREATE}>
             <Button size="sm" onClick={openCreate}>
               <Plus className="h-4 w-4" />
-              Solicitar empreendimento
+              {requiresZentraApproval ? 'Solicitar empreendimento' : 'Novo empreendimento'}
             </Button>
           </Can>
         }
@@ -191,19 +206,27 @@ export function DevelopmentsPage() {
         loading={isLoading}
         getRowId={(d) => d.id}
         emptyTitle="Sem empreendimentos"
-        emptyDescription="Solicite o primeiro empreendimento para aprovação Zentra."
+        emptyDescription={
+          requiresZentraApproval
+            ? 'Solicite o primeiro empreendimento para aprovação Zentra.'
+            : 'Crie o primeiro empreendimento para começar a registar lotes.'
+        }
       />
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
-              {editing ? 'Editar empreendimento' : 'Solicitar empreendimento'}
+              {editing
+                ? 'Editar empreendimento'
+                : requiresZentraApproval
+                  ? 'Solicitar empreendimento'
+                  : 'Novo empreendimento'}
             </DialogTitle>
           </DialogHeader>
           <Form {...form}>
             <form onSubmit={form.handleSubmit((v) => saveMutation.mutate(v))} className="space-y-4">
-              {!editing && (
+              {!editing && requiresZentraApproval && (
                 <p className="text-sm text-muted-foreground">
                   O pedido fica pendente até um administrador Zentra (PLATFORM_ADMIN) aprovar.
                   Administradores FGLC não podem criar empreendimentos directamente.
@@ -245,7 +268,11 @@ export function DevelopmentsPage() {
               <DialogFooter>
                 <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>Cancelar</Button>
                 <Button type="submit" loading={saveMutation.isPending}>
-                  {editing ? 'Guardar' : 'Enviar para aprovação'}
+                  {editing
+                    ? 'Guardar'
+                    : requiresZentraApproval
+                      ? 'Enviar para aprovação'
+                      : 'Criar empreendimento'}
                 </Button>
               </DialogFooter>
             </form>

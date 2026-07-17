@@ -1,5 +1,4 @@
 from collections.abc import AsyncGenerator
-import os
 
 from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
@@ -13,7 +12,7 @@ engine = create_async_engine(
     pool_pre_ping=True,
 )
 
-_ENFORCE_DEVELOPMENT_CREATE = os.getenv('FGLC_ENFORCE_DEVELOPMENT_CREATE', '1') != '0'
+_ENFORCE_DEVELOPMENT_CREATE = settings.enforce_development_create
 
 
 @event.listens_for(engine.sync_engine, 'connect')

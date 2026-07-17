@@ -1,4 +1,4 @@
-from pydantic import AliasChoices, Field
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.core.locale import DEFAULT_COUNTRY, DEFAULT_CURRENCY_CODE, DEFAULT_LOCALE
@@ -35,6 +35,24 @@ class Settings(BaseSettings):
 
     upload_dir: str = 'uploads'
     run_migrations_on_startup: bool = True
+    # When True, new developments require Zentra PLATFORM_ADMIN approval (default).
+    # Set FGLC_ENFORCE_DEVELOPMENT_CREATE=0 for customer go-live operations.
+    enforce_development_create: bool = Field(
+        default=True,
+        validation_alias=AliasChoices(
+            'FGLC_ENFORCE_DEVELOPMENT_CREATE',
+            'enforce_development_create',
+        ),
+    )
+
+    @field_validator('enforce_development_create', mode='before')
+    @classmethod
+    def _parse_enforce_development_create(cls, value: object) -> bool:
+        if isinstance(value, bool):
+            return value
+        if value is None:
+            return True
+        return str(value).strip().lower() not in {'0', 'false', 'no', 'off'}
 
     google_maps_api_key: str = Field(
         default='',

@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import AuthenticatedUser, require_permission
 from app.core.audit_service import AuditService
+from app.core.config import settings
 from app.core.database import get_db
 from app.core.permissions import PermissionCode
 from app.schemas.common import MessageResponse, PaginatedResponse
@@ -86,6 +87,24 @@ async def create_development(
     existing = await DevelopmentService.get_by_code(db, payload.code)
     if existing:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail='Código já existe')
+
+    if not settings.enforce_development_create:
+        development = await DevelopmentService.create(
+            db,
+            payload,
+            allow_system=True,
+            created_by_id=auth.user.id,
+        )
+        await AuditService.log(
+            db,
+            user_id=auth.user.id,
+            action='development.create',
+            entity_name='development',
+            entity_id=development.id,
+            new_values={'code': development.code, 'name': development.name},
+        )
+        lots_count = await DevelopmentService.count_lots(db, development.id)
+        return _to_response(development, lots_count)
 
     subject_id = uuid4()
     gateway = await ApprovalGateway.submit(
