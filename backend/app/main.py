@@ -43,16 +43,19 @@ def create_app() -> FastAPI:
     app.include_router(api_router, prefix="/api/v1")
 
     @app.get("/health", tags=["Health"])
-    async def health_check() -> dict[str, str]:
+    async def health_check() -> dict[str, str | dict[str, object]]:
+        from app.core.auth_readiness import get_auth_health_snapshot
         from app.platform.tenancy.context import get_tenant_context
 
         ctx = get_tenant_context()
+        auth = get_auth_health_snapshot()
         return {
-            "status": "healthy",
+            "status": "healthy" if auth.get("ready") else "degraded",
             "app": settings.app_name,
             "platform": "zentra",
             "client": settings.client_id,
             "tenant": ctx.slug if ctx else settings.default_tenant_slug,
+            "auth": auth,
         }
 
     return app

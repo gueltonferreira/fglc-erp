@@ -114,7 +114,7 @@ async def test_full_suite_passes_on_live_app():
         logging.getLogger(name).disabled = False
     report = await run_startup_validation_suite(app)
     assert report.ok
-    assert len(report.results) == 9
+    assert len(report.results) == 10
 
 
 def test_health_after_startup_validation(client):

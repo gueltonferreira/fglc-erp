@@ -220,11 +220,24 @@ def check_environment_variables() -> CheckResult:
                 present.append(key)
 
         host_hint = ''
+        docker_hostname_mismatch = False
         try:
             parsed = urlparse(settings.database_url.replace('postgresql+asyncpg', 'postgresql', 1))
             host_hint = f' db_host={parsed.hostname!r}'
+            if parsed.hostname == 'db' and not os.path.exists('/.dockerenv'):
+                docker_hostname_mismatch = True
         except Exception:  # noqa: BLE001
             host_hint = ''
+
+        if docker_hostname_mismatch:
+            return _fail(
+                name='environment_variables',
+                module=module,
+                detail=(
+                    'DATABASE_URL host "db" is only valid inside Docker Compose. '
+                    'For native dev use postgresql+asyncpg://fglc:fglc_secret@localhost:5432/fglc_erp'
+                ),
+            )
 
         if missing:
             return _fail(
@@ -539,6 +552,30 @@ def emit_diagnostic(report: ValidationReport) -> str:
     return diagnostic
 
 
+async def check_authentication_readiness() -> CheckResult:
+    """Fail fast when login cannot work (missing admin, bad password hash, JWT broken)."""
+    module = 'app.core.auth_readiness / app.api.v1.auth'
+    try:
+        from app.core.auth_readiness import assess_authentication_readiness
+        from app.core.database import AsyncSessionLocal
+
+        async with AsyncSessionLocal() as db:
+            snapshot = await assess_authentication_readiness(db)
+
+        return _ok(
+            name='authentication_readiness',
+            module=module,
+            detail=f'{snapshot.admin_email}: {snapshot.detail}',
+        )
+    except Exception as exc:  # noqa: BLE001
+        return _fail(
+            'authentication_readiness',
+            module,
+            str(exc),
+            exc,
+        )
+
+
 async def check_lot_workflow_consistency() -> CheckResult:
     """Repair and verify lot.status vs open sale workflows."""
     module = 'app.modules.workflow.services.lot_consistency'
@@ -583,6 +620,7 @@ async def run_startup_validation_suite(app: FastAPI) -> ValidationReport:
     report.add(await check_database_connectivity())
     report.add(await check_tenant_unique_constraints())
     report.add(await check_lot_workflow_consistency())
+    report.add(await check_authentication_readiness())
     report.add(check_dependency_graph())
     report.add(check_router_registration(app))
     report.add(check_lifespan_wiring(app))

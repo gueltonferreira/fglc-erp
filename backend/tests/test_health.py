@@ -6,3 +6,4 @@ def test_health_check(client: TestClient) -> None:
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "healthy"
+    assert body["auth"]["ready"] is True

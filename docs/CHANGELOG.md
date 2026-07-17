@@ -17,7 +17,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Numbered docs (`
 | 3 | Installment Payments | **PASS** |
 | 4 | Late Installments / Penalties | **PASS** |
 | 5 | Installment Payments (production E2E) | **PASS** |
-| 6 | Financial Reports | Pending |
+| 6 | Financial Reports | **PASS** |
 | 7 | Backup & Restore | Pending |
 | 8 | UAT (all roles) | Pending |
 | 9 | RC1 Deployment Validation | Pending |
@@ -25,12 +25,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Numbered docs (`
 
 ### Added (RC1)
 
+- **Authentication readiness** — startup validation verifies seeded admin user, password hash, and JWT generation; `/health` includes `auth.ready`; regression tests in `test_auth_readiness.py`.
+- **Financial reports (Phase 6)** — `/api/v1/finance/reports/*` (cash, revenue, installments, penalties, sales breakdowns, contract status, cashier reconciliation) with JSON/XLSX/PDF export, RBAC, tenant isolation, and audit.
 - **Permanent knowledge base** (`docs/00`–`07`, `CHANGELOG.md`) — self-documenting repository for AI agents.
 - **Finance Task module** (migration 033) — Sales → Cashier handoff for entrada payments.
 - **Sale cancellation rollback** — reverse payments, cancel receipts/contracts/reservations, free lot.
 - **Entrada due_date sync** — prevents false overdue penalty on cashier queue delay.
 - **Business Invariant Engine** (`app/platform/invariants/`) — 15 registered operations.
-- **Startup validation suite** — 9 checks abort boot on failure.
+- **Startup validation suite** — 10 checks abort boot on failure (includes authentication readiness).
 - **Zentra tenancy** (migrations 029–031) — per-tenant uniqueness, tenant middleware.
 - **Approval Engine** (migrations 025–026) — gateway, handlers, Gerente inbox.
 - **User Access Management** (migration 024).
@@ -45,6 +47,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Numbered docs (`
 
 ### Fixed (RC1)
 
+- **Login regression (dev)** — frontend Vite proxy returned HTTP 500 when the backend was not listening on `:8000`; native dev with `DATABASE_URL` host `db` also breaks outside Docker. Startup now validates admin credentials/JWT, `/health` exposes `auth.ready`, and native `DATABASE_URL=...@db:...` fails fast with a clear message.
 - Cashier confirm blocked by entrada penalty when confirming next day (Phase 1).
 - Sale cancel did not reverse paid payments or cancel receipts (Phase 2).
 - Converted reservations not cancelled on sale cancel from `entrada_recebida+` (Phase 2).
