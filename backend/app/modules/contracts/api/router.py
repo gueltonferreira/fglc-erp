@@ -1,6 +1,7 @@
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import require_permission
@@ -11,14 +12,39 @@ from app.modules.contracts.schemas.contract import (
     ContractCreateRequest,
     ContractDetailResponse,
     ContractListItem,
+    ContractPriceChangeRequest,
     ContractUpdate,
 )
 from app.modules.sales.services.contract_service import ContractService
+from app.modules.sales.services.deal_price_service import DealPriceService
 from app.modules.workflow.api.errors import workflow_http_error
 from app.modules.workflow.domain.exceptions import WorkflowError, WorkflowRuleViolationError
 from app.schemas.common import PaginatedResponse
 
 router = APIRouter(prefix='/contracts', tags=['Contratos'])
+
+
+async def _detail_with_price_flag(db, contract_id, auth) -> ContractDetailResponse:
+    detail = await ContractService.get_detail(db, contract_id)
+    contract = await ContractService.get_by_id(db, contract_id)
+    if contract is None:
+        return detail
+    meta = await DealPriceService.metadata_for_contract(
+        db,
+        contract,
+        user=auth.user,
+        role_code=auth.role_code,
+    )
+    return detail.model_copy(
+        update={
+            'can_change_price': meta['can_change_price'],
+            'has_administrative_price_change': meta['has_administrative_price_change'],
+            'price_version': meta['price_version'],
+            'price_change_history': meta['price_change_history'],
+            'lot_price': meta['lot_price'],
+            'price_locked_after_payment': meta['price_locked_after_payment'],
+        }
+    )
 
 
 @router.get('', response_model=PaginatedResponse[ContractListItem])
@@ -64,9 +90,27 @@ async def get_contract(
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail='Contrato não encontrado')
         if is_own_data_scoped(auth) and contract.seller_id != auth.user.id:
             forbid_foreign_record('Acesso não autorizado a este contrato')
-        return await ContractService.get_detail(db, contract_id)
+        return await _detail_with_price_flag(db, contract_id, auth)
     except WorkflowError as exc:
         raise workflow_http_error(exc) from exc
+
+
+@router.get('/{contract_id}/download')
+async def download_contract_pdf(
+    contract_id: UUID,
+    auth=Depends(require_permission(PermissionCode.CONTRACTS_VIEW)),
+    db: AsyncSession = Depends(get_db),
+):
+    contract = await ContractService.get_by_id(db, contract_id)
+    if not contract:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail='Contrato não encontrado')
+    if is_own_data_scoped(auth) and contract.seller_id != auth.user.id:
+        forbid_foreign_record('Acesso não autorizado a este contrato')
+    try:
+        path, filename, mime_type = await ContractService.resolve_pdf_file(db, contract_id)
+    except WorkflowRuleViolationError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    return FileResponse(path, filename=filename, media_type=mime_type)
 
 
 @router.patch('/{contract_id}', response_model=ContractDetailResponse)
@@ -83,7 +127,36 @@ async def update_contract(
         await ContractService.update_contract(
             db, contract, payload, user_id=auth.user.id
         )
-        return await ContractService.get_detail(db, contract_id)
+        return await _detail_with_price_flag(db, contract_id, auth)
+    except WorkflowRuleViolationError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+
+
+@router.post('/{contract_id}/change-price', response_model=ContractDetailResponse)
+async def change_contract_price(
+    contract_id: UUID,
+    payload: ContractPriceChangeRequest,
+    auth=Depends(require_permission(PermissionCode.CONTRACTS_UPDATE)),
+    db: AsyncSession = Depends(get_db),
+):
+    contract = await ContractService.get_by_id(db, contract_id)
+    if not contract:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail='Contrato não encontrado')
+    if is_own_data_scoped(auth) and contract.seller_id != auth.user.id:
+        forbid_foreign_record('Acesso não autorizado a este contrato')
+    try:
+        await DealPriceService.change_deal_price(
+            db,
+            contract,
+            new_total_amount=payload.total_amount,
+            down_payment=payload.down_payment,
+            reason=payload.reason,
+            user=auth.user,
+            role_code=auth.role_code,
+            confirm_significant_deviation=payload.confirm_significant_deviation,
+        )
+        await db.commit()
+        return await _detail_with_price_flag(db, contract_id, auth)
     except WorkflowRuleViolationError as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
 

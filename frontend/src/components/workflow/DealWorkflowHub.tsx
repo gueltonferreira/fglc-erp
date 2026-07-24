@@ -227,9 +227,11 @@ export function DealWorkflowHub({ workflowId }: DealWorkflowHubProps) {
     mutationFn: (payload: {
       contract?: {
         sale_modality: 'cash' | 'installment'
+        total_amount?: number
         down_payment: number
         installment_count: number
         notes?: string
+        confirm_significant_deviation?: boolean
       }
     }) =>
       financeTasksService.createHandoff(workflowId, {
@@ -549,7 +551,10 @@ export function DealWorkflowHub({ workflowId }: DealWorkflowHubProps) {
         <div className="space-y-6">
           {data.contract ? (
             <>
-              <SaleContractCard contract={data.contract} />
+              <SaleContractCard
+                contract={data.contract}
+                onPriceChanged={() => void orchestrator.invalidateRelated()}
+              />
               {data.summary && <SaleFinancialSummary summary={data.summary} />}
               {showPlanEditor && (
                 <PaymentPlanEditor

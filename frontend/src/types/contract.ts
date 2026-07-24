@@ -57,6 +57,28 @@ export interface ContractDetail {
   seller_name: string | null
   payments: Payment[]
   summary: ContractSummary
+  can_change_price?: boolean
+  has_administrative_price_change?: boolean
+  price_version?: number
+  price_change_history?: DealPriceHistoryEntry[]
+  lot_price?: string | null
+  price_locked_after_payment?: boolean
+}
+
+export interface DealPriceHistoryEntry {
+  version: number
+  previous_amount?: string | null
+  new_amount: string
+  previous_down_payment?: string | null
+  new_down_payment?: string | null
+  user_id?: string | null
+  user_email?: string | null
+  role?: string | null
+  changed_at: string
+  reason: string
+  workflow_step?: string | null
+  workflow_instance_id?: string | null
+  contract_id?: string | null
 }
 
 export interface ContractCreateRequest extends ContractCreatePayload {
@@ -67,4 +89,11 @@ export interface ContractCreateRequest extends ContractCreatePayload {
 export interface ContractUpdatePayload {
   notes?: string | null
   contract_date?: string | null
+}
+
+export interface ContractPriceChangePayload {
+  total_amount: number
+  down_payment?: number
+  reason: string
+  confirm_significant_deviation?: boolean
 }

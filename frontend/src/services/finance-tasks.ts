@@ -66,9 +66,11 @@ export const financeTasksService = {
       expected_state: string
       contract?: {
         sale_modality: 'cash' | 'installment'
+        total_amount?: number
         down_payment: number
         installment_count: number
         notes?: string
+        confirm_significant_deviation?: boolean
       }
       notes?: string
     },

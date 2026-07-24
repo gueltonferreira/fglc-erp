@@ -8,8 +8,13 @@ import { ContractStatusBadge } from '@/components/contracts/ContractStatusBadge'
 import { SaleFinancialSummary } from '@/components/sales/SaleFinancialSummary'
 import { SalePaymentList } from '@/components/sales/SalePaymentList'
 import { SalePaymentDialog } from '@/components/sales/SalePaymentDialog'
+import { DealPriceAdminBanner } from '@/components/sales/DealPriceAdminBanner'
 import { Can } from '@/components/auth/Can'
 import { useConfirm } from '@/components/providers/ConfirmProvider'
+import {
+  isSignificantDeviationError,
+  isSignificantPriceDeviation,
+} from '@/lib/deal-price'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -39,8 +44,12 @@ export function ContractDetailPage() {
   const queryClient = useQueryClient()
   const [paymentTarget, setPaymentTarget] = useState<Payment | null>(null)
   const [editOpen, setEditOpen] = useState(false)
+  const [priceOpen, setPriceOpen] = useState(false)
   const [notes, setNotes] = useState('')
   const [contractDate, setContractDate] = useState('')
+  const [priceTotal, setPriceTotal] = useState('')
+  const [priceDown, setPriceDown] = useState('')
+  const [priceReason, setPriceReason] = useState('')
 
   const { data, isLoading, isError } = useQuery({
     queryKey: ['contracts', id],
@@ -86,6 +95,53 @@ export function ContractDetailPage() {
     },
     onError: () => notify.error('Não foi possível actualizar o contrato'),
   })
+
+  const priceMutation = useMutation({
+    mutationFn: (confirmDeviation: boolean) =>
+      contractService.changePrice(id!, {
+        total_amount: Number(priceTotal),
+        down_payment: data?.sale_modality === 'cash' ? Number(priceTotal) : Number(priceDown),
+        reason: priceReason,
+        confirm_significant_deviation: confirmDeviation,
+      }),
+    onSuccess: () => {
+      invalidate()
+      notify.success('Preço do negócio corrigido')
+      setPriceOpen(false)
+    },
+    onError: (err: { response?: { data?: { detail?: string } } }) => {
+      notify.error(err.response?.data?.detail ?? 'Não foi possível corrigir o preço')
+    },
+  })
+
+  const submitPriceChange = async () => {
+    const nextTotal = Number(priceTotal)
+    const lotPrice = data?.lot_price != null ? Number(data.lot_price) : null
+    let confirmDeviation = false
+    if (isSignificantPriceDeviation(lotPrice, nextTotal)) {
+      const ok = await confirm({
+        title: 'Desvio significativo de preço',
+        description: `O preço informado (${formatMoney(nextTotal)}) difere mais de 20% do preço do lote (${formatMoney(lotPrice ?? 0)}). Confirma que pretende gravar este valor?`,
+        confirmLabel: 'Confirmar e gravar',
+      })
+      if (!ok) return
+      confirmDeviation = true
+    }
+    try {
+      await priceMutation.mutateAsync(confirmDeviation)
+    } catch (err) {
+      const detail = (err as { response?: { data?: { detail?: string } } })?.response?.data
+        ?.detail
+      if (!confirmDeviation && isSignificantDeviationError(detail)) {
+        const ok = await confirm({
+          title: 'Desvio significativo de preço',
+          description: String(detail),
+          confirmLabel: 'Confirmar e gravar',
+        })
+        if (ok) await priceMutation.mutateAsync(true)
+      }
+    }
+  }
 
   const payMutation = useMutation({
     mutationFn: ({
@@ -148,6 +204,19 @@ export function ContractDetailPage() {
               </Button>
             )}
             <Can permission={PERMISSIONS.CONTRACTS_UPDATE}>
+              {data.can_change_price && (
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setPriceTotal(String(data.total_amount))
+                    setPriceDown(String(data.down_payment))
+                    setPriceReason('')
+                    setPriceOpen(true)
+                  }}
+                >
+                  Corrigir preço
+                </Button>
+              )}
               {canEdit && (
                 <Button
                   variant="outline"
@@ -164,6 +233,14 @@ export function ContractDetailPage() {
           </div>
         }
       />
+
+      {data.has_administrative_price_change && (
+        <DealPriceAdminBanner
+          hasAdministrativeChange={data.has_administrative_price_change}
+          priceVersion={data.price_version}
+          history={data.price_change_history}
+        />
+      )}
 
       <div className="grid gap-4 md:grid-cols-2">
         <Card>
@@ -333,6 +410,63 @@ export function ContractDetailPage() {
             </Button>
             <Button loading={updateMutation.isPending} onClick={() => updateMutation.mutate()}>
               Guardar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={priceOpen} onOpenChange={setPriceOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Corrigir preço do negócio</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="price-total">Novo valor total (Mt)</Label>
+              <Input
+                id="price-total"
+                type="number"
+                min={0.01}
+                step="0.01"
+                value={priceTotal}
+                onChange={(e) => setPriceTotal(e.target.value)}
+              />
+              {data.lot_price != null && (
+                <p className="text-xs text-muted-foreground">
+                  Preço de catálogo do lote: {formatMoney(data.lot_price)}
+                </p>
+              )}
+            </div>
+            {data.sale_modality !== 'cash' && (
+              <div className="space-y-2">
+                <Label htmlFor="price-down">Entrada (Mt)</Label>
+                <Input
+                  id="price-down"
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={priceDown}
+                  onChange={(e) => setPriceDown(e.target.value)}
+                />
+              </div>
+            )}
+            <div className="space-y-2">
+              <Label htmlFor="price-reason">Motivo da correção</Label>
+              <Textarea
+                id="price-reason"
+                rows={3}
+                value={priceReason}
+                onChange={(e) => setPriceReason(e.target.value)}
+                placeholder="Ex.: valor introduzido sem os milhares"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPriceOpen(false)}>
+              Cancelar
+            </Button>
+            <Button loading={priceMutation.isPending} onClick={() => void submitPriceChange()}>
+              Guardar correção
             </Button>
           </DialogFooter>
         </DialogContent>

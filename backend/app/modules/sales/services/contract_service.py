@@ -146,9 +146,23 @@ class ContractService:
         if not lot or lot.deleted_at is not None:
             raise WorkflowRuleViolationError('Lote não encontrado')
 
-        total_amount = ContractService._quantize(Decimal(str(lot.price)))
+        from app.modules.sales.services.deal_price_service import DealPriceService
+
+        total_amount = ContractService._quantize(Decimal(str(data.total_amount))) if data.total_amount is not None else None
+        if total_amount is None and workflow is not None:
+            total_amount = DealPriceService.get_deal_price(workflow)
+        if total_amount is None:
+            total_amount = ContractService._quantize(Decimal(str(lot.price)))
         down_payment = ContractService._quantize(Decimal(str(data.down_payment)))
         installment_count = data.installment_count
+
+        lot_price = ContractService._quantize(Decimal(str(lot.price)))
+        if DealPriceService.significant_deviation_from_lot(lot_price, total_amount):
+            if not getattr(data, 'confirm_significant_deviation', False):
+                raise WorkflowRuleViolationError(
+                    'O preço do negócio difere mais de 20% do preço do lote. '
+                    'Confirme explicitamente a alteração (confirm_significant_deviation=true).'
+                )
 
         if data.sale_modality == 'cash':
             down_payment = total_amount
@@ -178,6 +192,56 @@ class ContractService:
         )
         db.add(contract)
         await db.flush()
+
+        # Fonte de verdade do preço = Negócio (workflow.context_json)
+        from app.modules.sales.services.deal_price_service import DealPriceService
+        from app.models.user import User as UserModel
+
+        actor = await db.get(UserModel, seller_id) if seller_id else None
+        if actor is not None:
+            DealPriceService.write_deal_price_to_workflow(
+                workflow,
+                amount=total_amount,
+                down_payment=down_payment,
+                reason='Definição inicial do preço do negócio',
+                user=actor,
+                role_code=None,
+                contract_id=contract.id,
+                previous_amount=None,
+                previous_down_payment=None,
+                administrative=False,
+            )
+        else:
+            from datetime import UTC, datetime
+            from sqlalchemy.orm.attributes import flag_modified
+
+            now = datetime.now(UTC)
+            ctx = dict(workflow.context_json or {})
+            ctx['deal_price'] = {
+                'amount': str(total_amount),
+                'down_payment': str(down_payment),
+                'version': 1,
+                'updated_at': now.isoformat(),
+            }
+            ctx['deal_price_history'] = [
+                {
+                    'version': 1,
+                    'previous_amount': None,
+                    'new_amount': str(total_amount),
+                    'previous_down_payment': None,
+                    'new_down_payment': str(down_payment),
+                    'user_id': None,
+                    'user_email': None,
+                    'role': None,
+                    'changed_at': now.isoformat(),
+                    'reason': 'Definição inicial do preço do negócio',
+                    'workflow_step': workflow.current_state,
+                    'workflow_instance_id': str(workflow.id),
+                    'contract_id': str(contract.id),
+                }
+            ]
+            workflow.context_json = ctx
+            flag_modified(workflow, 'context_json')
 
         workflow.contract_id = contract.id
 
@@ -224,6 +288,7 @@ class ContractService:
                 'sale_modality': data.sale_modality,
             },
         )
+        await ContractService.ensure_contract_pdf(db, contract, user_id=seller_id)
         return contract
 
     @staticmethod
@@ -489,8 +554,12 @@ class ContractService:
             sale_modality=data.sale_modality,
             down_payment=data.down_payment,
             installment_count=data.installment_count,
+            total_amount=data.total_amount,
             contract_date=data.contract_date,
             notes=data.notes,
+            confirm_significant_deviation=getattr(
+                data, 'confirm_significant_deviation', False
+            ),
         )
         if data.workflow_instance_id:
             workflow = await db.get(WorkflowInstance, data.workflow_instance_id)
@@ -623,3 +692,109 @@ class ContractService:
             new_values={'status': 'cancelled'},
         )
         return contract
+
+    @staticmethod
+    async def ensure_contract_pdf(
+        db: AsyncSession,
+        contract: Contract,
+        *,
+        user_id: UUID | None,
+    ) -> None:
+        """Generate contract PDF on disk + documents row (idempotent)."""
+        from pathlib import Path
+
+        from app.core.config import settings
+        from app.core.simple_pdf import build_text_pdf
+        from app.models.real_estate import Client, Document, Lot
+
+        existing = (
+            await db.execute(
+                select(Document).where(
+                    Document.contract_id == contract.id,
+                    Document.deleted_at.is_(None),
+                )
+            )
+        ).scalar_one_or_none()
+        if existing is not None:
+            return
+
+        client = await db.get(Client, contract.client_id)
+        lot = await db.get(Lot, contract.lot_id)
+        lines = [
+            f'Contrato: {contract.contract_number}',
+            f'Cliente: {client.full_name if client else "—"}',
+            f'Lote: {lot.lot_number if lot else "—"}',
+            f'Valor total: {contract.total_amount} MT',
+            f'Entrada: {contract.down_payment} MT',
+            f'Modalidade: {contract.sale_modality}',
+            f'Data: {contract.contract_date.isoformat()}',
+            f'Estado: {contract.status}',
+        ]
+        pdf = build_text_pdf('Contrato de Venda — FGLC', lines)
+        uploads = Path(settings.upload_dir) / 'contracts'
+        uploads.mkdir(parents=True, exist_ok=True)
+        file_name = f'{contract.contract_number}.pdf'
+        relative = f'contracts/{file_name}'
+        (Path(settings.upload_dir) / relative).write_bytes(pdf)
+
+        db.add(
+            Document(
+                title=f'Contrato {contract.contract_number}',
+                document_type='contract',
+                file_name=file_name,
+                file_path=relative,
+                mime_type='application/pdf',
+                file_size=len(pdf),
+                uploaded_by_id=user_id,
+                contract_id=contract.id,
+            )
+        )
+        await db.flush()
+        await AuditService.log(
+            db,
+            user_id=user_id,
+            action='contract.pdf_generated',
+            entity_name='contract',
+            entity_id=contract.id,
+            new_values={'file_path': relative},
+        )
+
+    @staticmethod
+    async def resolve_pdf_file(
+        db: AsyncSession,
+        contract_id: UUID,
+    ) -> tuple['Path', str, str]:
+        from pathlib import Path
+
+        from app.core.config import settings
+        from app.models.real_estate import Document
+
+        contract = await db.get(Contract, contract_id)
+        if not contract or contract.deleted_at is not None:
+            raise WorkflowRuleViolationError('Contrato não encontrado')
+
+        doc = (
+            await db.execute(
+                select(Document).where(
+                    Document.contract_id == contract_id,
+                    Document.deleted_at.is_(None),
+                )
+            )
+        ).scalar_one_or_none()
+        if doc is None:
+            await ContractService.ensure_contract_pdf(db, contract, user_id=None)
+            doc = (
+                await db.execute(
+                    select(Document).where(
+                        Document.contract_id == contract_id,
+                        Document.deleted_at.is_(None),
+                    )
+                )
+            ).scalar_one_or_none()
+        if doc is None:
+            raise WorkflowRuleViolationError('PDF do contrato não disponível')
+
+        path = Path(settings.upload_dir) / doc.file_path
+        if not path.is_file():
+            raise WorkflowRuleViolationError('Ficheiro do contrato não encontrado')
+        return path, doc.file_name, doc.mime_type or 'application/pdf'

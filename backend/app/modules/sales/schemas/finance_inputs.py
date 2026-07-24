@@ -9,9 +9,15 @@ class ContractCreate(BaseModel):
     sale_modality: str = Field(..., pattern='^(cash|installment)$')
     down_payment: Decimal = Field(default=Decimal('0'), ge=0)
     installment_count: int = Field(default=1, ge=1, le=120)
+    total_amount: Decimal | None = Field(
+        None,
+        gt=0,
+        description='Preço do negócio. Se omitido, usa o preço do lote.',
+    )
     contract_date: date | None = None
     notes: str | None = Field(None, max_length=5000)
     plan_items: list[dict] | None = None
+    confirm_significant_deviation: bool = False
 
 
 class PaymentRegister(BaseModel):

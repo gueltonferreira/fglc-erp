@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.modules.sales.schemas.finance_inputs import ContractCreate, PaymentRegister
 from app.modules.workflow.schemas.workflow import WorkflowInstanceResponse
 from app.modules.reservations.schemas.reservation import ReservationResponse
+from app.modules.settlements.schemas.settlement import SettlementResponse
 
 __all__ = [
     'ContractCreate',
@@ -76,6 +77,12 @@ class ContractResponse(BaseModel):
     status: str
     signed_at: datetime | None
     payments: list[PaymentResponse] = Field(default_factory=list)
+    can_change_price: bool = False
+    has_administrative_price_change: bool = False
+    price_version: int = 0
+    price_change_history: list[dict] = Field(default_factory=list)
+    lot_price: Decimal | None = None
+    price_locked_after_payment: bool = False
 
 
 class ContractSummaryResponse(BaseModel):
@@ -126,3 +133,4 @@ class SaleDetailResponse(BaseModel):
     reservation: ReservationResponse | None = None
     contract: ContractResponse | None = None
     summary: ContractSummaryResponse | None = None
+    settlement: SettlementResponse | None = None

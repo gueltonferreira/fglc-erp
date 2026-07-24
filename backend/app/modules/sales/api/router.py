@@ -64,7 +64,25 @@ async def get_sale(
     try:
         instance = await SaleService.get_workflow_instance(db, workflow_id)
         _assert_sale_access(auth, instance)
-        return await SaleService.get_sale_detail(db, workflow_id)
+        detail = await SaleService.get_sale_detail(db, workflow_id)
+        if detail.contract is not None:
+            from app.modules.sales.services.deal_price_service import DealPriceService
+            from app.modules.sales.services.finance_helper import SaleFinanceHelper
+
+            contract = await SaleFinanceHelper.get_contract_by_workflow(db, workflow_id)
+            if contract is not None:
+                meta = await DealPriceService.metadata_for_contract(
+                    db, contract, user=auth.user, role_code=auth.role_code
+                )
+                detail.contract.can_change_price = meta['can_change_price']
+                detail.contract.has_administrative_price_change = meta[
+                    'has_administrative_price_change'
+                ]
+                detail.contract.price_version = meta['price_version']
+                detail.contract.price_change_history = meta['price_change_history']
+                detail.contract.lot_price = meta['lot_price']
+                detail.contract.price_locked_after_payment = meta['price_locked_after_payment']
+        return detail
     except WorkflowError as exc:
         raise workflow_http_error(exc) from exc
 
@@ -91,7 +109,22 @@ async def get_sale_contract(
     if not contract:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail='Contrato não encontrado')
     _assert_contract_access(auth, contract)
-    return SaleService._contract_to_response(contract)
+    response = SaleService._contract_to_response(contract)
+    from app.modules.sales.services.deal_price_service import DealPriceService
+
+    meta = await DealPriceService.metadata_for_contract(
+        db, contract, user=auth.user, role_code=auth.role_code
+    )
+    return response.model_copy(
+        update={
+            'can_change_price': meta['can_change_price'],
+            'has_administrative_price_change': meta['has_administrative_price_change'],
+            'price_version': meta['price_version'],
+            'price_change_history': meta['price_change_history'],
+            'lot_price': meta['lot_price'],
+            'price_locked_after_payment': meta['price_locked_after_payment'],
+        }
+    )
 
 
 @router.get('/contracts/{contract_id}/payments', response_model=list[PaymentResponse])

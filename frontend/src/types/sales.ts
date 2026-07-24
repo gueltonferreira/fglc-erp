@@ -71,6 +71,12 @@ export interface Contract {
   status: string
   signed_at: string | null
   payments: Payment[]
+  can_change_price?: boolean
+  has_administrative_price_change?: boolean
+  price_version?: number
+  price_change_history?: import('@/types/contract').DealPriceHistoryEntry[]
+  lot_price?: string | null
+  price_locked_after_payment?: boolean
 }
 
 export interface ContractSummary {
@@ -120,14 +126,17 @@ export interface SaleDetail {
   workflow: WorkflowInstance
   contract: Contract | null
   summary: ContractSummary | null
+  settlement?: import('@/services/settlements').Settlement | null
 }
 
 export interface ContractCreatePayload {
   sale_modality: SaleModality
+  total_amount?: number
   down_payment: number
   installment_count: number
   contract_date?: string
   notes?: string
+  confirm_significant_deviation?: boolean
 }
 
 export interface PaymentRegisterPayload {

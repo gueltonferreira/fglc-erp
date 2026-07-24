@@ -26,6 +26,16 @@ export const contractService = {
   update: (id: string, data: ContractUpdatePayload) =>
     api.patch<ContractDetail>(`/contracts/${id}`, data).then((r) => r.data),
 
+  changePrice: (
+    id: string,
+    data: {
+      total_amount: number
+      down_payment?: number
+      reason: string
+      confirm_significant_deviation?: boolean
+    },
+  ) => api.post<ContractDetail>(`/contracts/${id}/change-price`, data).then((r) => r.data),
+
   sign: (id: string) => api.post<ContractDetail>(`/contracts/${id}/sign`).then((r) => r.data),
 
   activate: (id: string) =>
@@ -35,4 +45,16 @@ export const contractService = {
     api.post<ContractDetail>(`/contracts/${id}/complete`).then((r) => r.data),
 
   cancel: (id: string) => api.post<ContractDetail>(`/contracts/${id}/cancel`).then((r) => r.data),
+
+  downloadPdf: async (id: string, fileName: string) => {
+    const response = await api.get(`/contracts/${id}/download`, { responseType: 'blob' })
+    const url = window.URL.createObjectURL(response.data)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = fileName
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    window.URL.revokeObjectURL(url)
+  },
 }
