@@ -63,6 +63,72 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices('GOOGLE_MAPS_MAP_ID', 'VITE_GOOGLE_MAPS_MAP_ID'),
     )
 
+    # ── Tenant Management foundations (Phase 2.1) — reversible via env ────────
+    tenant_foundations_enabled: bool | None = Field(
+        default=None,
+        validation_alias=AliasChoices('TENANT_FOUNDATIONS_ENABLED', 'tenant_foundations_enabled'),
+    )
+    tenant_enforcement: bool = Field(
+        default=False,
+        validation_alias=AliasChoices('TENANT_ENFORCEMENT', 'tenant_enforcement'),
+    )
+    allow_default_tenant: bool = Field(
+        default=True,
+        validation_alias=AliasChoices('ALLOW_DEFAULT_TENANT', 'allow_default_tenant'),
+    )
+    allow_legacy_fglc_auth: bool = Field(
+        default=True,
+        validation_alias=AliasChoices('ALLOW_LEGACY_FGLC_AUTH', 'allow_legacy_fglc_auth'),
+    )
+    require_tenant_header: bool = Field(
+        default=False,
+        validation_alias=AliasChoices('REQUIRE_TENANT_HEADER', 'require_tenant_header'),
+    )
+    require_tenant_claim_match: bool = Field(
+        default=False,
+        validation_alias=AliasChoices('REQUIRE_TENANT_CLAIM_MATCH', 'require_tenant_claim_match'),
+    )
+    tenant_strict_mode: bool = Field(
+        default=False,
+        validation_alias=AliasChoices('TENANT_STRICT_MODE', 'tenant_strict_mode'),
+    )
+
+    @field_validator(
+        'tenant_enforcement',
+        'allow_default_tenant',
+        'allow_legacy_fglc_auth',
+        'require_tenant_header',
+        'require_tenant_claim_match',
+        'tenant_strict_mode',
+        mode='before',
+    )
+    @classmethod
+    def _parse_bool_flag(cls, value: object) -> bool:
+        if isinstance(value, bool):
+            return value
+        if value is None:
+            return False
+        return str(value).strip().lower() not in {'0', 'false', 'no', 'off'}
+
+    @field_validator('tenant_foundations_enabled', mode='before')
+    @classmethod
+    def _parse_optional_bool(cls, value: object) -> bool | None:
+        if value is None or value == '':
+            return None
+        if isinstance(value, bool):
+            return value
+        return str(value).strip().lower() not in {'0', 'false', 'no', 'off'}
+
+    def model_post_init(self, __context: object) -> None:
+        if self.tenant_foundations_enabled is None:
+            env = self.app_env.strip().lower()
+            # Production unchanged until explicitly enabled; dev/staging on by default.
+            object.__setattr__(
+                self,
+                'tenant_foundations_enabled',
+                env not in {'production', 'prod'},
+            )
+
     @property
     def cors_origins_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]

@@ -96,7 +96,9 @@ async def _resolve_authenticated_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    from app.platform.tenancy.context import get_tenant_context
+    from app.core import tenant_flags
+    from app.platform.tenancy.context import enrich_tenant_context, get_tenant_context
+    from app.platform.tenancy.spoofing import SpoofingInput, evaluate_spoofing, raise_if_blocked
 
     ctx = get_tenant_context()
     if ctx is not None and getattr(user, 'tenant_id', None) is not None:
@@ -112,6 +114,31 @@ async def _resolve_authenticated_user(
             detail="Token tenant mismatch",
             headers={"WWW-Authenticate": "Bearer"},
         )
+
+    if tenant_flags.foundations_enabled() and ctx is not None:
+        jwt_tid = None
+        try:
+            jwt_tid = UUID(str(token_tenant)) if token_tenant else None
+        except (ValueError, TypeError):
+            jwt_tid = None
+        spoof = evaluate_spoofing(
+            SpoofingInput(
+                resolved_tenant_id=ctx.tenant_id,
+                resolved_slug=ctx.slug,
+                jwt_tenant_id=jwt_tid,
+                jwt_tenant_slug=str(payload.get('tenant_slug') or '') or None,
+                route='auth',
+                correlation_id=ctx.correlation_id,
+            )
+        )
+        if tenant_flags.require_tenant_claim_match() or tenant_flags.strict_mode():
+            raise_if_blocked(spoof)
+        enrich_tenant_context(
+            authenticated_user_id=user.id,
+            conflict_codes=tuple(dict.fromkeys((*ctx.conflict_codes, *spoof.conflict_codes))),
+        )
+    elif tenant_flags.foundations_enabled():
+        enrich_tenant_context(authenticated_user_id=user.id)
 
     permissions = await PermissionService.get_user_permissions(db, user)
     role_code = user.role.code if user.role else None

@@ -61,6 +61,18 @@ async def get_tenant_by_slug(db: AsyncSession, slug: str) -> Tenant | None:
     ).scalar_one_or_none()
 
 
+async def get_tenant_by_slug_unscoped(db: AsyncSession, slug: str) -> Tenant | None:
+    """Load tenant by slug including suspended rows (for status enforcement)."""
+    return (
+        await db.execute(
+            select(Tenant).where(
+                Tenant.slug == slug.strip().lower(),
+                Tenant.deleted_at.is_(None),
+            )
+        )
+    ).scalar_one_or_none()
+
+
 async def get_tenant_by_id(db: AsyncSession, tenant_id: UUID) -> Tenant | None:
     row = await db.get(Tenant, tenant_id)
     if row is None or row.deleted_at is not None or not row.is_active:

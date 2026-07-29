@@ -1,5 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider } from '@/contexts/AuthContext'
+import { TenantProvider } from '@/contexts/TenantProvider'
 import { ThemeProvider } from '@/contexts/ThemeContext'
 import { QueryProvider } from '@/components/providers/QueryProvider'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -18,6 +19,7 @@ import { ChangePasswordPage } from '@/pages/ChangePasswordPage'
 import { LeadsPage } from '@/pages/crm/LeadsPage'
 import { PipelinePage } from '@/pages/crm/PipelinePage'
 import { AgendaPage } from '@/pages/crm/AgendaPage'
+import { DocumentLibraryPage } from '@/pages/documents/DocumentLibraryPage'
 import { ContractsPage } from '@/pages/contracts/ContractsPage'
 import { ContractDetailPage } from '@/pages/contracts/ContractDetailPage'
 import { SalesPage } from '@/pages/sales/SalesPage'
@@ -40,6 +42,8 @@ import {
   FinanceTasksQueuePage,
 } from '@/pages/finance/FinanceTasksQueuePage'
 import { PostSaleServicesPage } from '@/pages/post-sale/PostSaleServicesPage'
+import { DevelopmentObligationsPage } from '@/pages/development-obligations/DevelopmentObligationsPage'
+import { SettlementsPage } from '@/pages/settlements/SettlementsPage'
 import { ProtectedRoute, PublicRoute } from '@/routes/ProtectedRoute'
 import { PERMISSIONS } from '@/types/auth'
 
@@ -49,7 +53,8 @@ export default function App() {
       <QueryProvider>
         <TooltipProvider delayDuration={150} skipDelayDuration={400}>
           <AuthProvider>
-            <BrowserRouter>
+            <TenantProvider>
+              <BrowserRouter>
               <Routes>
                 <Route element={<PublicRoute />}>
                   <Route path="/login" element={<LoginPage />} />
@@ -110,6 +115,10 @@ export default function App() {
                       <Route path="/receipts" element={<ReceiptsPage />} />
                     </Route>
 
+                    <Route element={<ProtectedRoute permission={PERMISSIONS.DOCUMENTS_VIEW} />}>
+                      <Route path="/documents/library" element={<DocumentLibraryPage />} />
+                    </Route>
+
                     <Route element={<ProtectedRoute permission={PERMISSIONS.FINANCE_TASKS_VIEW} />}>
                       <Route path="/finance/tasks" element={<FinanceTasksQueuePage />} />
                       <Route path="/finance/tasks/:id" element={<FinanceTaskDetailPage />} />
@@ -121,6 +130,17 @@ export default function App() {
 
                     <Route element={<ProtectedRoute permission={PERMISSIONS.DATA_IMPORT_VIEW} />}>
                       <Route path="/admin/import" element={<DataImportPage />} />
+                    </Route>
+
+                    <Route element={<ProtectedRoute permission={PERMISSIONS.SETTLEMENTS_VIEW} />}>
+                      <Route path="/admin/settlements" element={<SettlementsPage />} />
+                    </Route>
+
+                    <Route element={<ProtectedRoute permission={PERMISSIONS.DEVELOPMENT_OBLIGATIONS_VIEW} />}>
+                      <Route
+                        path="/admin/development-obligations"
+                        element={<DevelopmentObligationsPage />}
+                      />
                     </Route>
 
                     <Route element={<ProtectedRoute permission={PERMISSIONS.AUDIT_VIEW} />}>
@@ -158,7 +178,8 @@ export default function App() {
                 <Route path="/" element={<Navigate to="/dashboard" replace />} />
                 <Route path="*" element={<Navigate to="/dashboard" replace />} />
               </Routes>
-            </BrowserRouter>
+              </BrowserRouter>
+            </TenantProvider>
           </AuthProvider>
           <Toaster />
         </TooltipProvider>

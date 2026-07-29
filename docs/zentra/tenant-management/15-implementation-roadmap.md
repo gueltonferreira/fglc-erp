@@ -1,0 +1,148 @@
+# 15 — Roadmap de Implementação
+
+> Fase 1 · Blueprint · etapas pequenas e fecháveis  
+> **Não implementar nesta fase.**
+
+Cada etapa: dependências · ficheiros prováveis · migrations · riscos · testes · DoD · rollback.
+
+---
+
+### 1. Foundations ✅
+- **Dep:** nenhuma
+- **Ficheiros:** feature flags config; docs operacionais
+- **Mig:** não
+- **Risco:** baixo
+- **DoD:** flags `TENANT_ENFORCEMENT`, `ALLOW_DEFAULT_TENANT` documentadas
+- **Rollback:** flags off
+- **Estado:** concluída 2026-07-29 — ver `implementation/01-foundations-implementation.md`
+
+### 2. Database model (platform tables)
+- **Dep:** 1
+- **Ficheiros:** `models/tenant.py` extend; novos models subscription/membership/…
+- **Mig:** sim (add status, plans, jobs…)
+- **Risco:** médio — não quebrar seed FGLC
+- **Testes:** models/constraints
+- **DoD:** tabelas criadas; FGLC row intacta
+- **Rollback:** downgrade alembic
+
+### 3. Tenant context / resolver
+- **Dep:** 2 parcial
+- **Ficheiros:** `platform/tenancy/*`, middleware, deps
+- **Mig:** `tenant_domains` opcional
+- **Risco:** alto se remover fallback cedo demais
+- **Testes:** resolution precedence
+- **DoD:** prod multi-tenant sem fallback silencioso (flag)
+- **Rollback:** reactivar fallback
+
+### 4. Global identity + membership
+- **Dep:** 2
+- **Ficheiros:** auth_service, user models, login
+- **Mig:** global_users, memberships
+- **Risco:** alto (login)
+- **Testes:** dual-read; switch-tenant
+- **DoD:** FGLC users mapeados; login OK
+- **Rollback:** AUTH_DUAL_READ legacy only
+
+### 5. RBAC evolution
+- **Dep:** 4
+- **Ficheiros:** permissions.py, rbac_sync, roles tenant-scoped
+- **Mig:** roles.tenant_id nullable
+- **Risco:** médio
+- **Testes:** platform.* denied to tenant
+- **DoD:** family platform roles
+- **Rollback:** sync old ROLE_PERMISSIONS
+
+### 6. Tenant lifecycle API
+- **Dep:** 2–3
+- **Ficheiros:** platform API router expand
+- **Mig:** status_history
+- **Risco:** médio
+- **Testes:** state machine transitions
+- **DoD:** activate/suspend/reactivate/terminate
+- **Rollback:** disable endpoints
+
+### 7. Provisioning
+- **Dep:** 6, job runner mínimo
+- **Ficheiros:** provisioning service, job table worker
+- **Mig:** provisioning_jobs
+- **Risco:** alto
+- **Testes:** idempotency, resume
+- **DoD:** create tenant 202→TRIAL
+- **Rollback:** mark jobs dead; manual cleanup guide
+
+### 8. Plans / features / limits
+- **Dep:** 2, 6
+- **Ficheiros:** entitlement service; deps require_feature
+- **Mig:** plans/features/limits/usage
+- **Risco:** médio
+- **Testes:** merge entitlement; enforce limit
+- **DoD:** Starter/Pro/Enterprise seed; API features/limits
+- **Rollback:** allow-all flag
+
+### 9. Branding / domains
+- **Dep:** 3, company_settings
+- **Ficheiros:** domains service; frontend branding
+- **Mig:** tenant_domains
+- **Risco:** DNS/SSL ops
+- **Testes:** verify token flow (mock)
+- **DoD:** subdomain default + branding GET
+- **Rollback:** serve company_settings only
+
+### 10. Platform admin backend
+- **Dep:** 6–9
+- **Ficheiros:** `/platform/tenants*` completo
+- **DoD:** critérios API doc 08
+- **Rollback:** feature flag routes
+
+### 11. Platform admin frontend
+- **Dep:** 10
+- **Ficheiros:** `frontend/src/pages/platform/*`
+- **DoD:** lista/criar/detalhe/jobs
+- **Rollback:** hide nav
+
+### 12. Tenant admin UI
+- **Dep:** 8–9, company UI existente
+- **Ficheiros:** settings tenant panels
+- **DoD:** branding/users/usage
+- **Rollback:** hide routes
+
+### 13. FGLC migration (execução)
+- **Dep:** 2–5, 3 hard ready in staging
+- **Ficheiros:** alembic backfill domínio; scripts checksum
+- **Risco:** **crítico**
+- **Testes:** doc 10 + T10
+- **DoD:** hard enforcement prod; checksums OK
+- **Rollback:** doc 10 §6
+
+### 14. Security hardening
+- **Dep:** 13
+- **Ficheiros:** RLS, rate limit, storage prefix
+- **DoD:** T1–T8 + RLS smoke
+- **Rollback:** RLS off
+
+### 15. Tests (battery)
+- **Dep:** 14
+- **DoD:** doc 13 completo em CI
+
+### 16. Documentation
+- **Dep:** implementação real
+- **Ficheiros:** actualizar este directório + ZENTRA_PLATFORM.md
+- **DoD:** zero drift conhecido
+
+### 17. Staging validation
+- **Dep:** 15–16
+- **DoD:** 2 tenants + UAT sign-off
+
+### 18. Production rollout
+- **Dep:** 17
+- **DoD:** flags hard; monitor 72h; GO criteria doc 14
+
+---
+
+## Sequência crítica (caminho feliz)
+
+```text
+1 → 2 → 3 → 4 → 5
+        ↘ 6 → 7 → 8 → 9 → 10 → 11 → 12
+                              ↘ 13 → 14 → 15 → 16 → 17 → 18
+```

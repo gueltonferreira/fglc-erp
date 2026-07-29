@@ -1,4 +1,5 @@
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios'
+import { getTenantRequestHeaders } from '@/services/tenant'
 
 /** Em desenvolvimento usa proxy Vite (`/api/v1`); em produção define VITE_API_URL. */
 export const API_URL = import.meta.env.VITE_API_URL || '/api/v1'
@@ -9,6 +10,7 @@ export const api = axios.create({
     'Content-Type': 'application/json',
   },
   withCredentials: false,
+  timeout: 30_000,
 })
 
 /** Cliente sem interceptores — evita loops no refresh. */
@@ -17,6 +19,7 @@ export const authApi = axios.create({
   headers: {
     'Content-Type': 'application/json',
   },
+  timeout: 30_000,
 })
 
 const INVALID_TOKENS = new Set(['', 'undefined', 'null'])
@@ -53,6 +56,10 @@ api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
   const token = getAccessToken()
   if (token && config.headers) {
     config.headers.Authorization = `Bearer ${token}`
+  }
+  const tenantHeaders = getTenantRequestHeaders()
+  if (config.headers && Object.keys(tenantHeaders).length > 0) {
+    Object.assign(config.headers, tenantHeaders)
   }
   if (config.data instanceof FormData && config.headers) {
     delete config.headers['Content-Type']
