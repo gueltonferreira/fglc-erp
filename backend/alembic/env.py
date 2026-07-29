@@ -55,6 +55,13 @@ from app.models import (  # noqa: F401
     WorkflowTransition,
     WorkflowTransitionDocument,
     WorkflowEventLog,
+    DevelopmentFinancialObligation,
+    DevelopmentObligationLotEvent,
+    DevelopmentObligationPayment,
+    DevelopmentObligationPaymentAttachment,
+    SettlementObligation,
+    SettlementPayment,
+    SettlementPaymentAttachment,
 )
 
 config = context.config

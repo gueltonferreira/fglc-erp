@@ -22,7 +22,7 @@ Cada etapa: dependências · ficheiros prováveis · migrations · riscos · tes
 - **Mig:** sim (add status, plans, jobs…)
 - **Risco:** médio — não quebrar seed FGLC
 - **Testes:** models/constraints
-- **DoD:** tabelas criadas; FGLC row intacta
+- **DoD:** tabelas criadas; documentação `implementation/02-*` criada; seeds referenciais idempotentes; FGLC row intacta
 - **Rollback:** downgrade alembic
 
 ### 3. Tenant context / resolver
