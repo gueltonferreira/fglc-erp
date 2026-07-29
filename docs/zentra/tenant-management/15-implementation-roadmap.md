@@ -16,7 +16,7 @@ Cada etapa: dependências · ficheiros prováveis · migrations · riscos · tes
 - **Rollback:** flags off
 - **Estado:** concluída 2026-07-29 — ver `implementation/01-foundations-implementation.md`
 
-### 2. Database model (platform tables)
+### 2. Database model (platform tables) ✅
 - **Dep:** 1
 - **Ficheiros:** `models/tenant.py` extend; novos models subscription/membership/…
 - **Mig:** sim (add status, plans, jobs…)
@@ -24,6 +24,7 @@ Cada etapa: dependências · ficheiros prováveis · migrations · riscos · tes
 - **Testes:** models/constraints
 - **DoD:** tabelas criadas; documentação `implementation/02-*` criada; seeds referenciais idempotentes; FGLC row intacta
 - **Rollback:** downgrade alembic
+- **Estado:** concluída 2026-07-29 — ver `implementation/02-database-model-implementation.md`
 
 ### 3. Tenant context / resolver
 - **Dep:** 2 parcial
@@ -34,14 +35,15 @@ Cada etapa: dependências · ficheiros prováveis · migrations · riscos · tes
 - **DoD:** prod multi-tenant sem fallback silencioso (flag)
 - **Rollback:** reactivar fallback
 
-### 4. Global identity + membership
+### 4. Global identity + membership ✅
 - **Dep:** 2
-- **Ficheiros:** auth_service, user models, login
-- **Mig:** global_users, memberships
+- **Ficheiros:** `modules/identity/*`, flags, `legacy_identity_links`
+- **Mig:** 041 (`legacy_identity_links`)
 - **Risco:** alto (login)
-- **Testes:** dual-read; switch-tenant
-- **DoD:** FGLC users mapeados; login OK
-- **Rollback:** AUTH_DUAL_READ legacy only
+- **Testes:** dual-read; invitations; switch-tenant (flag off)
+- **DoD:** serviços + APIs; 37 testes; login FGLC intacto; **sem backfill**
+- **Rollback:** flags off (`GLOBAL_IDENTITY_DUAL_READ=false`)
+- **Estado:** concluída 2026-07-29 — ver `implementation/03-global-identity-membership-implementation.md`
 
 ### 5. RBAC evolution
 - **Dep:** 4

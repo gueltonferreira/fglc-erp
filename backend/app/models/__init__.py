@@ -96,6 +96,7 @@ from app.models.tenant_provisioning import TenantProvisioningJob
 from app.models.tenant_migration_status import TenantMigrationStatus
 from app.models.support_sessions import ImpersonationSession, SupportSession
 from app.models.platform_audit import PlatformAuditLog, SecurityEvent
+from app.models.legacy_identity_link import LegacyIdentityLink
 
 # Consolidation: existing RBAC tables represent platform-scoped principals.
 from app.models.rbac import Role as PlatformRole
@@ -188,4 +189,5 @@ __all__ = [
     "ImpersonationSession",
     "PlatformAuditLog",
     "SecurityEvent",
+    "LegacyIdentityLink",
 ]

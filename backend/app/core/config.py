@@ -93,6 +93,36 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices('TENANT_STRICT_MODE', 'tenant_strict_mode'),
     )
 
+    # ── Global Identity (Phase 2.3) ─────────────────────────────────────────────
+    global_identity_enabled: bool = Field(
+        default=True,
+        validation_alias=AliasChoices('GLOBAL_IDENTITY_ENABLED', 'global_identity_enabled'),
+    )
+    global_identity_dual_read: bool = Field(
+        default=True,
+        validation_alias=AliasChoices('GLOBAL_IDENTITY_DUAL_READ', 'global_identity_dual_read'),
+    )
+    global_identity_dual_write: bool = Field(
+        default=False,
+        validation_alias=AliasChoices('GLOBAL_IDENTITY_DUAL_WRITE', 'global_identity_dual_write'),
+    )
+    global_identity_login_enabled: bool = Field(
+        default=False,
+        validation_alias=AliasChoices('GLOBAL_IDENTITY_LOGIN_ENABLED', 'global_identity_login_enabled'),
+    )
+    legacy_user_fallback_enabled: bool = Field(
+        default=True,
+        validation_alias=AliasChoices('LEGACY_USER_FALLBACK_ENABLED', 'legacy_user_fallback_enabled'),
+    )
+    require_active_membership: bool = Field(
+        default=False,
+        validation_alias=AliasChoices('REQUIRE_ACTIVE_MEMBERSHIP', 'require_active_membership'),
+    )
+    allow_tenant_switching: bool = Field(
+        default=False,
+        validation_alias=AliasChoices('ALLOW_TENANT_SWITCHING', 'allow_tenant_switching'),
+    )
+
     @field_validator(
         'tenant_enforcement',
         'allow_default_tenant',
@@ -100,6 +130,13 @@ class Settings(BaseSettings):
         'require_tenant_header',
         'require_tenant_claim_match',
         'tenant_strict_mode',
+        'global_identity_enabled',
+        'global_identity_dual_read',
+        'global_identity_dual_write',
+        'global_identity_login_enabled',
+        'legacy_user_fallback_enabled',
+        'require_active_membership',
+        'allow_tenant_switching',
         mode='before',
     )
     @classmethod
