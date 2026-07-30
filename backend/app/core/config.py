@@ -68,8 +68,9 @@ class Settings(BaseSettings):
         default=None,
         validation_alias=AliasChoices('TENANT_FOUNDATIONS_ENABLED', 'tenant_foundations_enabled'),
     )
-    tenant_enforcement: bool = Field(
-        default=False,
+    # Phase 2.4: off | soft | hard (bool true→hard, false→off for backward compat)
+    tenant_enforcement: str = Field(
+        default='off',
         validation_alias=AliasChoices('TENANT_ENFORCEMENT', 'tenant_enforcement'),
     )
     allow_default_tenant: bool = Field(
@@ -123,8 +124,30 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices('ALLOW_TENANT_SWITCHING', 'allow_tenant_switching'),
     )
 
+    # ── Migration preparation (Phase 2.4) — dry-run only, never backfill ──────
+    migration_prep_enabled: bool = Field(
+        default=True,
+        validation_alias=AliasChoices('MIGRATION_PREP_ENABLED', 'migration_prep_enabled'),
+    )
+
+    @field_validator('tenant_enforcement', mode='before')
+    @classmethod
+    def _parse_enforcement_mode(cls, value: object) -> str:
+        # Inline parse to avoid circular import with tenancy.enforcement during Settings init.
+        if isinstance(value, bool):
+            return 'hard' if value else 'off'
+        if value is None:
+            return 'off'
+        text = str(value).strip().lower()
+        if text in {'', '0', 'false', 'no', 'off'}:
+            return 'off'
+        if text == 'soft':
+            return 'soft'
+        if text in {'1', 'true', 'yes', 'hard', 'on'}:
+            return 'hard'
+        return 'off'
+
     @field_validator(
-        'tenant_enforcement',
         'allow_default_tenant',
         'allow_legacy_fglc_auth',
         'require_tenant_header',
@@ -137,6 +160,7 @@ class Settings(BaseSettings):
         'legacy_user_fallback_enabled',
         'require_active_membership',
         'allow_tenant_switching',
+        'migration_prep_enabled',
         mode='before',
     )
     @classmethod

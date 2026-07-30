@@ -1,4 +1,4 @@
-"""Tenant Management foundation feature flags (Phase 2.1).
+"""Tenant Management foundation feature flags (Phase 2.1 + 2.3 + 2.4).
 
 All flags are reversible via environment variables. Production keeps legacy
 behaviour until explicitly opted in — see docs/zentra/tenant-management/implementation/.
@@ -17,8 +17,26 @@ def foundations_enabled() -> bool:
     return _flag('tenant_foundations_enabled')
 
 
+def enforcement_mode() -> str:
+    """Return ``off`` | ``soft`` | ``hard`` (Phase 2.4)."""
+    from app.platform.tenancy.enforcement import get_enforcement_mode
+
+    return get_enforcement_mode().value
+
+
 def enforcement_enabled() -> bool:
-    return foundations_enabled() and _flag('tenant_enforcement')
+    """True when enforcement is soft or hard (not off) and foundations are on."""
+    if not foundations_enabled():
+        return False
+    return enforcement_mode() in {'soft', 'hard'}
+
+
+def enforcement_soft() -> bool:
+    return foundations_enabled() and enforcement_mode() == 'soft'
+
+
+def enforcement_hard() -> bool:
+    return foundations_enabled() and enforcement_mode() == 'hard'
 
 
 def allow_default_tenant() -> bool:
@@ -42,8 +60,11 @@ def strict_mode() -> bool:
 
 
 def should_block_on_conflict() -> bool:
-    """Block spoofing conflicts when strict or claim-match enforcement is on."""
-    return strict_mode() or require_tenant_claim_match() or enforcement_enabled()
+    """Block spoofing conflicts when hard enforcement, strict, or claim-match is on.
+
+    Soft enforcement logs conflicts but does **not** block (Phase 2.4).
+    """
+    return strict_mode() or require_tenant_claim_match() or enforcement_hard()
 
 
 # ── Global Identity flags (Phase 2.3) ───────────────────────────────────────
@@ -74,3 +95,10 @@ def require_active_membership() -> bool:
 
 def allow_tenant_switching() -> bool:
     return global_identity_enabled() and _flag('allow_tenant_switching')
+
+
+# ── Migration preparation flags (Phase 2.4) ─────────────────────────────────
+
+def migration_prep_enabled() -> bool:
+    """Dry-run inventory/association APIs. Never implies backfill."""
+    return foundations_enabled() and _flag('migration_prep_enabled')

@@ -114,7 +114,7 @@ Scripts de gate (padrão dos `*_gate.py` existentes):
 
 | Flag | Função |
 |------|--------|
-| `TENANT_ENFORCEMENT=off\|soft\|hard` | soft=log mismatch; hard=403 |
+| `TENANT_ENFORCEMENT=off\|soft\|hard` | soft=log mismatch; hard=403; default `off` (Phase 2.4) |
 | `ALLOW_DEFAULT_TENANT` | só dev |
 | `AUTH_DUAL_READ` | legacy users (alias conceptual de `GLOBAL_IDENTITY_DUAL_READ`) |
 | `UPLOADS_TENANT_PREFIX` | paths novos |
@@ -125,6 +125,7 @@ Scripts de gate (padrão dos `*_gate.py` existentes):
 | `LEGACY_USER_FALLBACK_ENABLED` | continua login FGLC se link inexistente |
 | `REQUIRE_ACTIVE_MEMBERSHIP` | **off** — membership não bloqueia login legacy ainda |
 | `ALLOW_TENANT_SWITCHING` | **off** — `/auth/switch-tenant` desactivado |
+| `MIGRATION_PREP_ENABLED` | dry-run inventory/associations (Phase 2.4); **nunca** implica backfill |
 
 ### 7.1 Fase 2.3 — preparação (sem migração em massa)
 
@@ -135,6 +136,15 @@ Scripts de gate (padrão dos `*_gate.py` existentes):
 - Passwords FGLC **inalteradas**.
 - Login FGLC intacto; dual-read só activo quando link explícito existir.
 - Critérios para activar `GLOBAL_IDENTITY_LOGIN_ENABLED` e `REQUIRE_ACTIVE_MEMBERSHIP` documentados no runbook.
+
+### 7.2 Fase 2.4 — enforcement + migration prep
+
+**Estado:** concluída 2026-07-30 — ver `implementation/04-tenant-enforcement-implementation.md`.
+
+- Modes `TENANT_ENFORCEMENT=off|soft|hard` (default `off`).
+- Soft: conflitos logados, não bloqueiam; hard: 403/401.
+- Inventário estático + dry-run checksum; tabela `tenant_entity_associations` para associações **planeadas**.
+- **Sem** backfill comercial; **sem** migração em massa de utilizadores.
 
 ---
 

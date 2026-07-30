@@ -9,18 +9,23 @@ Todas as flags são **reversíveis** via variáveis de ambiente. Produção **n�
 | Flag | Env var | Default dev/staging | Default prod | Dependências |
 |------|---------|---------------------|--------------|--------------|
 | Foundations master | `TENANT_FOUNDATIONS_ENABLED` | `true` (auto se `APP_ENV≠production`) | `false` (auto) | Nenhuma |
-| Enforcement | `TENANT_ENFORCEMENT` | `false` | `false` | Requer foundations |
+| Enforcement | `TENANT_ENFORCEMENT` | `off` | `off` | Requer foundations; valores `off\|soft\|hard` (Phase 2.4) |
 | Default tenant fallback | `ALLOW_DEFAULT_TENANT` | `true` | `true` | Usado quando enforcement off |
 | Legacy FGLC auth | `ALLOW_LEGACY_FGLC_AUTH` | `true` | `true` | Reservado para fase auth |
 | Require header | `REQUIRE_TENANT_HEADER` | `false` | `false` | Requer foundations |
 | Require JWT match | `REQUIRE_TENANT_CLAIM_MATCH` | `false` | `false` | Requer foundations; activa block em conflitos JWT |
 | Strict mode | `TENANT_STRICT_MODE` | `false` | `false` | Requer foundations; block fallback implícito e conflitos |
+| Migration prep | `MIGRATION_PREP_ENABLED` | `true` | `false` recomendado | Dry-run APIs; nunca backfill |
 
 ### Comportamento combinado
 
 ```
-should_block_on_conflict = strict_mode OR require_tenant_claim_match OR tenant_enforcement
+should_block_on_conflict = strict_mode OR require_tenant_claim_match OR enforcement_hard
 ```
+
+- `soft`: conflitos **registados** (log + métrica), request continua.
+- `hard`: resposta 401/403 genérica.
+- Boolean legado `true` → `hard`; `false` → `off`.
 
 Quando `should_block_on_conflict=false`: conflitos são **registados** (log + métrica), request continua (FGLC compatível).
 

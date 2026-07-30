@@ -26,14 +26,25 @@ Cada etapa: dependências · ficheiros prováveis · migrations · riscos · tes
 - **Rollback:** downgrade alembic
 - **Estado:** concluída 2026-07-29 — ver `implementation/02-database-model-implementation.md`
 
-### 3. Tenant context / resolver
+### 3. Tenant context / resolver ✅
 - **Dep:** 2 parcial
 - **Ficheiros:** `platform/tenancy/*`, middleware, deps
-- **Mig:** `tenant_domains` opcional
+- **Mig:** `tenant_domains` opcional (ainda deferred)
 - **Risco:** alto se remover fallback cedo demais
 - **Testes:** resolution precedence
-- **DoD:** prod multi-tenant sem fallback silencioso (flag)
+- **DoD:** foundations + resolver; prod sem fallback silencioso (flag)
 - **Rollback:** reactivar fallback
+- **Estado:** concluída nas Foundations (2.1) — ver `implementation/01-foundations-implementation.md`
+
+### 3b. Tenant enforcement + migration prep ✅
+- **Dep:** 1–4
+- **Ficheiros:** `enforcement.py`, `migration_prep/*`, `tenant_entity_associations`
+- **Mig:** 042
+- **Risco:** médio se activar `hard` cedo demais
+- **Testes:** 32 novos; soft vs hard; dry-run; associations
+- **DoD:** modes `off|soft|hard`; inventory dry-run; **sem backfill**
+- **Rollback:** `TENANT_ENFORCEMENT=off`
+- **Estado:** concluída 2026-07-30 — ver `implementation/04-tenant-enforcement-implementation.md`
 
 ### 4. Global identity + membership ✅
 - **Dep:** 2
