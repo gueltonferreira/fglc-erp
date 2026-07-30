@@ -56,6 +56,16 @@ Cada etapa: dependências · ficheiros prováveis · migrations · riscos · tes
 - **Rollback:** remover módulo domain (sem impacto ERP)
 - **Estado:** concluída 2026-07-30 — ver `implementation/05-tenant-domain-integration.md`
 
+### 3d. Commercial integration readiness ✅
+- **Dep:** 3c (+ 2.3–2.4)
+- **Ficheiros:** `modules/commercial_tenancy/*`, flag readiness
+- **Mig:** **não**
+- **Risco:** baixo — adapters only; wiring permanently off
+- **Testes:** readiness + regressão domain/enforcement/identity/foundations
+- **DoD:** adapters por módulo comercial; API status flag-gated; **sem backfill**; routers FGLC intactos
+- **Rollback:** `COMMERCIAL_TENANCY_READINESS_ENABLED=false` / remover módulo
+- **Estado:** concluída 2026-07-30 — ver `implementation/06-commercial-integration-readiness.md`
+
 ### 4. Global identity + membership ✅
 - **Dep:** 2
 - **Ficheiros:** `modules/identity/*`, flags, `legacy_identity_links`

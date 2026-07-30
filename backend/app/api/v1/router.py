@@ -28,6 +28,7 @@ from app.modules.identity.api.invitations_router import router as invitations_ro
 from app.modules.identity.api.tenant_auth_router import router as tenant_auth_router
 from app.modules.tenant_management.api.migration_prep_router import router as migration_prep_router
 from app.modules.domain_tenancy.api.router import router as domain_tenancy_router
+from app.modules.commercial_tenancy.api.router import router as commercial_tenancy_router
 from app.platform.api.router import router as platform_router
 
 api_router = APIRouter()
@@ -65,3 +66,4 @@ api_router.include_router(invitations_router)
 api_router.include_router(tenant_auth_router)
 api_router.include_router(migration_prep_router)
 api_router.include_router(domain_tenancy_router)
+api_router.include_router(commercial_tenancy_router)

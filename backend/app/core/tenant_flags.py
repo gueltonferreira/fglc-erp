@@ -1,4 +1,4 @@
-"""Tenant Management foundation feature flags (Phase 2.1 + 2.3 + 2.4).
+"""Tenant Management foundation feature flags (Phase 2.1–2.6).
 
 All flags are reversible via environment variables. Production keeps legacy
 behaviour until explicitly opted in — see docs/zentra/tenant-management/implementation/.
@@ -102,3 +102,22 @@ def allow_tenant_switching() -> bool:
 def migration_prep_enabled() -> bool:
     """Dry-run inventory/association APIs. Never implies backfill."""
     return foundations_enabled() and _flag('migration_prep_enabled')
+
+
+# ── Commercial tenancy readiness (Phase 2.6) ────────────────────────────────
+
+def commercial_tenancy_readiness_enabled() -> bool:
+    """Status/catalog APIs for commercial adapter readiness. Default off.
+
+    Never implies backfill, commercial router wiring, or data mutation.
+    """
+    return foundations_enabled() and _flag('commercial_tenancy_readiness_enabled')
+
+
+def commercial_tenancy_wiring_enabled() -> bool:
+    """Whether commercial routers may invoke tenant adapters.
+
+    Phase 2.6 keeps this permanently False — adapters exist for preparation
+    and tests only. Phase 3+ may introduce a separate opt-in wire flag.
+    """
+    return False

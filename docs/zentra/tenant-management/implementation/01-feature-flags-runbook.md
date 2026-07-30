@@ -16,6 +16,7 @@ Todas as flags são **reversíveis** via variáveis de ambiente. Produção **n�
 | Require JWT match | `REQUIRE_TENANT_CLAIM_MATCH` | `false` | `false` | Requer foundations; activa block em conflitos JWT |
 | Strict mode | `TENANT_STRICT_MODE` | `false` | `false` | Requer foundations; block fallback implícito e conflitos |
 | Migration prep | `MIGRATION_PREP_ENABLED` | `true` | `false` recomendado | Dry-run APIs; nunca backfill |
+| Commercial readiness | `COMMERCIAL_TENANCY_READINESS_ENABLED` | `false` | `false` | Status/catalog adapters; nunca wiring/backfill (Phase 2.6) |
 
 ### Comportamento combinado
 

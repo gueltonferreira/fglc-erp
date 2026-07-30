@@ -130,6 +130,16 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices('MIGRATION_PREP_ENABLED', 'migration_prep_enabled'),
     )
 
+    # ── Commercial tenancy readiness (Phase 2.6) — adapters only; OFF by default ─
+    # Never auto-wires commercial routers. No backfill / no data mutation.
+    commercial_tenancy_readiness_enabled: bool = Field(
+        default=False,
+        validation_alias=AliasChoices(
+            'COMMERCIAL_TENANCY_READINESS_ENABLED',
+            'commercial_tenancy_readiness_enabled',
+        ),
+    )
+
     @field_validator('tenant_enforcement', mode='before')
     @classmethod
     def _parse_enforcement_mode(cls, value: object) -> str:
@@ -161,6 +171,7 @@ class Settings(BaseSettings):
         'require_active_membership',
         'allow_tenant_switching',
         'migration_prep_enabled',
+        'commercial_tenancy_readiness_enabled',
         mode='before',
     )
     @classmethod
