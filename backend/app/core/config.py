@@ -140,6 +140,43 @@ class Settings(BaseSettings):
         ),
     )
 
+    # ── FGLC tenant activation (Phase 3.1) — platform rows only; no commercial backfill ─
+    fglc_tenant_activation_enabled: bool | None = Field(
+        default=None,
+        validation_alias=AliasChoices(
+            'FGLC_TENANT_ACTIVATION_ENABLED',
+            'fglc_tenant_activation_enabled',
+        ),
+    )
+    fglc_tenant_activation_mode: str = Field(
+        default='dry_run',
+        validation_alias=AliasChoices(
+            'FGLC_TENANT_ACTIVATION_MODE',
+            'fglc_tenant_activation_mode',
+        ),
+    )
+    fglc_identity_linking_enabled: bool = Field(
+        default=False,
+        validation_alias=AliasChoices(
+            'FGLC_IDENTITY_LINKING_ENABLED',
+            'fglc_identity_linking_enabled',
+        ),
+    )
+    fglc_membership_bootstrap_enabled: bool = Field(
+        default=False,
+        validation_alias=AliasChoices(
+            'FGLC_MEMBERSHIP_BOOTSTRAP_ENABLED',
+            'fglc_membership_bootstrap_enabled',
+        ),
+    )
+    fglc_subscription_bootstrap_enabled: bool = Field(
+        default=False,
+        validation_alias=AliasChoices(
+            'FGLC_SUBSCRIPTION_BOOTSTRAP_ENABLED',
+            'fglc_subscription_bootstrap_enabled',
+        ),
+    )
+
     @field_validator('tenant_enforcement', mode='before')
     @classmethod
     def _parse_enforcement_mode(cls, value: object) -> str:
@@ -172,6 +209,9 @@ class Settings(BaseSettings):
         'allow_tenant_switching',
         'migration_prep_enabled',
         'commercial_tenancy_readiness_enabled',
+        'fglc_identity_linking_enabled',
+        'fglc_membership_bootstrap_enabled',
+        'fglc_subscription_bootstrap_enabled',
         mode='before',
     )
     @classmethod
@@ -182,7 +222,7 @@ class Settings(BaseSettings):
             return False
         return str(value).strip().lower() not in {'0', 'false', 'no', 'off'}
 
-    @field_validator('tenant_foundations_enabled', mode='before')
+    @field_validator('tenant_foundations_enabled', 'fglc_tenant_activation_enabled', mode='before')
     @classmethod
     def _parse_optional_bool(cls, value: object) -> bool | None:
         if value is None or value == '':
@@ -191,14 +231,28 @@ class Settings(BaseSettings):
             return value
         return str(value).strip().lower() not in {'0', 'false', 'no', 'off'}
 
+    @field_validator('fglc_tenant_activation_mode', mode='before')
+    @classmethod
+    def _parse_activation_mode(cls, value: object) -> str:
+        text = str(value or 'dry_run').strip().lower()
+        return 'apply' if text == 'apply' else 'dry_run'
+
     def model_post_init(self, __context: object) -> None:
+        env = self.app_env.strip().lower()
+        is_prod = env in {'production', 'prod'}
         if self.tenant_foundations_enabled is None:
-            env = self.app_env.strip().lower()
             # Production unchanged until explicitly enabled; dev/staging on by default.
             object.__setattr__(
                 self,
                 'tenant_foundations_enabled',
-                env not in {'production', 'prod'},
+                not is_prod,
+            )
+        if self.fglc_tenant_activation_enabled is None:
+            # Enabled only outside production by default (still dry_run unless apply).
+            object.__setattr__(
+                self,
+                'fglc_tenant_activation_enabled',
+                not is_prod,
             )
 
     @property

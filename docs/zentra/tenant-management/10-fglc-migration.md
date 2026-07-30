@@ -146,6 +146,15 @@ Scripts de gate (padrão dos `*_gate.py` existentes):
 - Inventário estático + dry-run checksum; tabela `tenant_entity_associations` para associações **planeadas**.
 - **Sem** backfill comercial; **sem** migração em massa de utilizadores.
 
+### 7.3 Fase 3.1 — activação controlada do tenant FGLC
+
+**Estado:** implementada 2026-07-30 — ver `implementation/07-fglc-tenant-activation-*.md`.
+
+- Tenant / domínio / branding / settings / plano interno / roles / identity bootstrap **opt-in**.
+- Default `FGLC_TENANT_ACTIVATION_MODE=dry_run`; apply bloqueado em produção.
+- **Sem** backfill comercial; **sem** alteração de passwords; login legado intacto.
+- Critérios para 3.2: dry-run limpo + apply staging + login FGLC validado.
+
 ---
 
 ## 8. Testes obrigatórios pré-cutover

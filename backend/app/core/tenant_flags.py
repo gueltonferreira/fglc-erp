@@ -121,3 +121,39 @@ def commercial_tenancy_wiring_enabled() -> bool:
     and tests only. Phase 3+ may introduce a separate opt-in wire flag.
     """
     return False
+
+
+# ── FGLC tenant activation (Phase 3.1) ──────────────────────────────────────
+
+def fglc_tenant_activation_enabled() -> bool:
+    """Master gate for FGLC platform activation APIs (never commercial backfill)."""
+    return foundations_enabled() and _flag('fglc_tenant_activation_enabled')
+
+
+def fglc_tenant_activation_mode() -> str:
+    """Return ``dry_run`` | ``apply``."""
+    mode = str(getattr(settings, 'fglc_tenant_activation_mode', 'dry_run') or 'dry_run').strip().lower()
+    return 'apply' if mode == 'apply' else 'dry_run'
+
+
+def fglc_identity_linking_enabled() -> bool:
+    return fglc_tenant_activation_enabled() and _flag('fglc_identity_linking_enabled')
+
+
+def fglc_membership_bootstrap_enabled() -> bool:
+    return fglc_tenant_activation_enabled() and _flag('fglc_membership_bootstrap_enabled')
+
+
+def fglc_subscription_bootstrap_enabled() -> bool:
+    return fglc_tenant_activation_enabled() and _flag('fglc_subscription_bootstrap_enabled')
+
+
+def fglc_activation_apply_allowed() -> bool:
+    """Apply is blocked in production and requires explicit mode=apply + flags."""
+    env = str(settings.app_env or '').strip().lower()
+    if env in {'production', 'prod'}:
+        return False
+    return (
+        fglc_tenant_activation_enabled()
+        and fglc_tenant_activation_mode() == 'apply'
+    )

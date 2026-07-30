@@ -22,7 +22,9 @@ Encerramento oficial: `implementation/PHASE-2-CLOSURE.md`.
 | **2.5** | Tenant Domain Integration | ✅ |
 | **2.6** | Commercial Integration Readiness | ✅ |
 
-**Próxima fase (não iniciada):** FASE 3 — FGLC Migration and Activation (migração controlada + ativação progressiva).
+**Próxima fase (não iniciada até critérios):** FASE 3 — FGLC Migration and Activation  
+**3.1 (em curso / implementada):** activação controlada do tenant FGLC — ver `implementation/07-fglc-tenant-activation-implementation.md`  
+**3.2 (não iniciada):** Commercial Backfill Dry Run
 
 ---
 
@@ -164,14 +166,15 @@ Encerramento oficial: `implementation/PHASE-2-CLOSURE.md`.
 - **DoD:** branding/users/usage
 - **Rollback:** hide routes
 
-### 13. FGLC migration (execução) — **FASE 3 (não iniciada)**
-- **Dep:** Fase 2 completa (2.1–2.6); 3 hard ready in staging
-- **Ficheiros:** alembic backfill domínio; scripts checksum; wiring progressivo
-- **Risco:** **crítico**
-- **Testes:** doc 10 + T10
-- **DoD:** migração controlada; ativação progressiva; checksums OK
-- **Rollback:** doc 10 §6
-- **Nota:** Exclusivamente migração controlada e ativação progressiva. **Não iniciar neste fecho da Fase 2.**
+### 13. FGLC migration (execução) — **FASE 3**
+- **3.1 Tenant activation (platform rows):** implementada — dry_run default; sem backfill comercial
+- **3.2 Commercial backfill dry-run:** **não iniciada**
+- **Dep:** Fase 2 completa (2.1–2.6); 3.1 validada em staging antes de 3.2
+- **Ficheiros 3.1:** `modules/fglc_activation/*`
+- **Risco:** **crítico** a partir de 3.2
+- **DoD 3.1:** tenant FGLC formal; branding preservado; identity readiness; login legado OK
+- **Rollback 3.1:** journal bootstrap + flags off
+- **Nota:** Sem iniciar 3.2 automaticamente.
 
 ### 14. Security hardening
 - **Dep:** 13

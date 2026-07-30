@@ -17,6 +17,11 @@ Todas as flags são **reversíveis** via variáveis de ambiente. Produção **n�
 | Strict mode | `TENANT_STRICT_MODE` | `false` | `false` | Requer foundations; block fallback implícito e conflitos |
 | Migration prep | `MIGRATION_PREP_ENABLED` | `true` | `false` recomendado | Dry-run APIs; nunca backfill |
 | Commercial readiness | `COMMERCIAL_TENANCY_READINESS_ENABLED` | `false` | `false` | Status/catalog adapters; nunca wiring/backfill (Phase 2.6) |
+| FGLC activation | `FGLC_TENANT_ACTIVATION_ENABLED` | `true` (auto se ≠prod) | `false` (auto) | Phase 3.1 platform activation APIs |
+| FGLC activation mode | `FGLC_TENANT_ACTIVATION_MODE` | `dry_run` | `dry_run` | `apply` só staging explícito |
+| FGLC identity linking | `FGLC_IDENTITY_LINKING_ENABLED` | `false` | `false` | GlobalUser + LegacyIdentityLink bootstrap |
+| FGLC membership bootstrap | `FGLC_MEMBERSHIP_BOOTSTRAP_ENABLED` | `false` | `false` | TenantMembership bootstrap |
+| FGLC subscription bootstrap | `FGLC_SUBSCRIPTION_BOOTSTRAP_ENABLED` | `false` | `false` | Plano interno + subscription |
 
 ### Comportamento combinado
 
