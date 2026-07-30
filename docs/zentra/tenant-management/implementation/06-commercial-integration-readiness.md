@@ -1,5 +1,7 @@
 # Phase 2.6 — Commercial Integration Readiness (sem backfill)
 
+> **Selada** · encerra oficialmente a **FASE 2** (ver `PHASE-2-CLOSURE.md`).
+
 ## Objectivo
 
 Preparar o código comercial existente para consumir a infraestrutura multi-tenant das fases 2.3–2.5 **sem** alterar comportamento em produção e **sem** migrar dados.
@@ -28,12 +30,18 @@ Cada adapter consome apenas APIs seladas (`DomainTenantGuard`, `*DomainService`,
 - Sem backfill de `tenant_id`
 - Sem migração de utilizadores, clientes, contratos, reservas, pagamentos, recibos
 - Sem alteração de passwords
-- Sem activar `TENANT_ENFORCEMENT=hard`
+- Sem activar `TENANT_ENFORCEMENT` (permanece **off**)
 - Sem push / deploy
+- Sem iniciar Fase 3
 
 ## Compatibilidade FGLC
 
 Routers e serviços legacy continuam intactos. Adapters são **opt-in** para testes e preparação da Fase 3. `commercial_tenancy_wiring_enabled()` permanece `False`.
+
+## Encerramento Fase 2
+
+Com a selagem desta etapa (2.6), a **FASE 2 está CONCLUÍDA**.  
+Próxima fase (não iniciada): **FASE 3 — FGLC Migration and Activation**.
 
 ## Rollback
 

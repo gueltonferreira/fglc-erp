@@ -7,6 +7,25 @@ Cada etapa: dependências · ficheiros prováveis · migrations · riscos · tes
 
 ---
 
+## FASE 2 — CONCLUÍDA (2026-07-30)
+
+Software preparado para multi-tenancy. **FGLC em modo compatibilidade.**  
+Nenhum dado migrado · nenhum backfill · `TENANT_ENFORCEMENT=off` · adapters comerciais não wired.  
+Encerramento oficial: `implementation/PHASE-2-CLOSURE.md`.
+
+| Etapa | Nome | Estado |
+|-------|------|--------|
+| **2.1** | Foundations | ✅ |
+| **2.2** | Database Model | ✅ |
+| **2.3** | Global Identity and Membership | ✅ |
+| **2.4** | Tenant Enforcement and Migration Preparation | ✅ |
+| **2.5** | Tenant Domain Integration | ✅ |
+| **2.6** | Commercial Integration Readiness | ✅ |
+
+**Próxima fase (não iniciada):** FASE 3 — FGLC Migration and Activation (migração controlada + ativação progressiva).
+
+---
+
 ### 1. Foundations ✅
 - **Dep:** nenhuma
 - **Ficheiros:** feature flags config; docs operacionais
@@ -15,6 +34,7 @@ Cada etapa: dependências · ficheiros prováveis · migrations · riscos · tes
 - **DoD:** flags `TENANT_ENFORCEMENT`, `ALLOW_DEFAULT_TENANT` documentadas
 - **Rollback:** flags off
 - **Estado:** concluída 2026-07-29 — ver `implementation/01-foundations-implementation.md`
+- **Fase 2:** 2.1
 
 ### 2. Database model (platform tables) ✅
 - **Dep:** 1
@@ -25,6 +45,7 @@ Cada etapa: dependências · ficheiros prováveis · migrations · riscos · tes
 - **DoD:** tabelas criadas; documentação `implementation/02-*` criada; seeds referenciais idempotentes; FGLC row intacta
 - **Rollback:** downgrade alembic
 - **Estado:** concluída 2026-07-29 — ver `implementation/02-database-model-implementation.md`
+- **Fase 2:** 2.2
 
 ### 3. Tenant context / resolver ✅
 - **Dep:** 2 parcial
@@ -45,6 +66,7 @@ Cada etapa: dependências · ficheiros prováveis · migrations · riscos · tes
 - **DoD:** modes `off|soft|hard`; inventory dry-run; **sem backfill**
 - **Rollback:** `TENANT_ENFORCEMENT=off`
 - **Estado:** concluída 2026-07-30 — ver `implementation/04-tenant-enforcement-implementation.md`
+- **Fase 2:** 2.4
 
 ### 3c. Tenant domain integration ✅
 - **Dep:** 3b
@@ -55,6 +77,7 @@ Cada etapa: dependências · ficheiros prováveis · migrations · riscos · tes
 - **DoD:** abstrações + serviços preparados; scoping via join; **sem backfill**
 - **Rollback:** remover módulo domain (sem impacto ERP)
 - **Estado:** concluída 2026-07-30 — ver `implementation/05-tenant-domain-integration.md`
+- **Fase 2:** 2.5
 
 ### 3d. Commercial integration readiness ✅
 - **Dep:** 3c (+ 2.3–2.4)
@@ -64,7 +87,8 @@ Cada etapa: dependências · ficheiros prováveis · migrations · riscos · tes
 - **Testes:** readiness + regressão domain/enforcement/identity/foundations
 - **DoD:** adapters por módulo comercial; API status flag-gated; **sem backfill**; routers FGLC intactos
 - **Rollback:** `COMMERCIAL_TENANCY_READINESS_ENABLED=false` / remover módulo
-- **Estado:** concluída 2026-07-30 — ver `implementation/06-commercial-integration-readiness.md`
+- **Estado:** concluída e selada 2026-07-30 — ver `implementation/06-commercial-integration-readiness.md`
+- **Fase 2:** 2.6 · **encerra a Fase 2**
 
 ### 4. Global identity + membership ✅
 - **Dep:** 2
@@ -75,6 +99,7 @@ Cada etapa: dependências · ficheiros prováveis · migrations · riscos · tes
 - **DoD:** serviços + APIs; 37 testes; login FGLC intacto; **sem backfill**
 - **Rollback:** flags off (`GLOBAL_IDENTITY_DUAL_READ=false`)
 - **Estado:** concluída 2026-07-29 — ver `implementation/03-global-identity-membership-implementation.md`
+- **Fase 2:** 2.3
 
 ### 5. RBAC evolution
 - **Dep:** 4
@@ -139,13 +164,14 @@ Cada etapa: dependências · ficheiros prováveis · migrations · riscos · tes
 - **DoD:** branding/users/usage
 - **Rollback:** hide routes
 
-### 13. FGLC migration (execução)
-- **Dep:** 2–5, 3 hard ready in staging
-- **Ficheiros:** alembic backfill domínio; scripts checksum
+### 13. FGLC migration (execução) — **FASE 3 (não iniciada)**
+- **Dep:** Fase 2 completa (2.1–2.6); 3 hard ready in staging
+- **Ficheiros:** alembic backfill domínio; scripts checksum; wiring progressivo
 - **Risco:** **crítico**
 - **Testes:** doc 10 + T10
-- **DoD:** hard enforcement prod; checksums OK
+- **DoD:** migração controlada; ativação progressiva; checksums OK
 - **Rollback:** doc 10 §6
+- **Nota:** Exclusivamente migração controlada e ativação progressiva. **Não iniciar neste fecho da Fase 2.**
 
 ### 14. Security hardening
 - **Dep:** 13

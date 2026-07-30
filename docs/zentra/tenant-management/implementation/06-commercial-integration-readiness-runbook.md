@@ -38,4 +38,6 @@ Ou remover o include de `commercial_tenancy_router` em `api/v1/router.py`.
 
 ## Próxima etapa
 
-FASE 3 — FGLC MIGRATION (migração de dados / wiring controlado — fora do âmbito desta fase).
+**FASE 2 — CONCLUÍDA** com a selagem da 2.6.
+
+**FASE 3 — FGLC Migration and Activation** (não iniciada): migração controlada de dados e ativação progressiva — fora do âmbito desta fase.
