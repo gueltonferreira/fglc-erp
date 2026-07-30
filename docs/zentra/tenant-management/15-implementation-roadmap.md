@@ -46,6 +46,16 @@ Cada etapa: dependências · ficheiros prováveis · migrations · riscos · tes
 - **Rollback:** `TENANT_ENFORCEMENT=off`
 - **Estado:** concluída 2026-07-30 — ver `implementation/04-tenant-enforcement-implementation.md`
 
+### 3c. Tenant domain integration ✅
+- **Dep:** 3b
+- **Ficheiros:** `platform/domain/*`, `modules/domain_tenancy/*`
+- **Mig:** **não** (sem alteração de tabelas comerciais)
+- **Risco:** baixo — opt-in; routers FGLC intactos
+- **Testes:** 25 novos (registry, joins, guard, compat)
+- **DoD:** abstrações + serviços preparados; scoping via join; **sem backfill**
+- **Rollback:** remover módulo domain (sem impacto ERP)
+- **Estado:** concluída 2026-07-30 — ver `implementation/05-tenant-domain-integration.md`
+
 ### 4. Global identity + membership ✅
 - **Dep:** 2
 - **Ficheiros:** `modules/identity/*`, flags, `legacy_identity_links`
