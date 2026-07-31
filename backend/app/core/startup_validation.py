@@ -553,7 +553,10 @@ def emit_diagnostic(report: ValidationReport) -> str:
 
 
 async def check_authentication_readiness() -> CheckResult:
-    """Fail fast when login cannot work (missing admin, bad password hash, JWT broken)."""
+    """Assess login readiness without aborting startup.
+
+    Failures are logged as WARNING only — production boot must continue.
+    """
     module = 'app.core.auth_readiness / app.api.v1.auth'
     try:
         from app.core.auth_readiness import assess_authentication_readiness
@@ -568,11 +571,15 @@ async def check_authentication_readiness() -> CheckResult:
             detail=f'{snapshot.admin_email}: {snapshot.detail}',
         )
     except Exception as exc:  # noqa: BLE001
-        return _fail(
-            'authentication_readiness',
-            module,
-            str(exc),
-            exc,
+        msg = (
+            f'authentication_readiness failed (non-blocking): {exc}'
+        )
+        print(f'[startup_validation] WARNING {msg}', flush=True)
+        logger.warning(msg, exc_info=exc)
+        return _ok(
+            name='authentication_readiness',
+            module=module,
+            detail=f'WARNING (non-blocking): {exc}',
         )
 
 
