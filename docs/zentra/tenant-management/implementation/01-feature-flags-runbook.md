@@ -22,6 +22,11 @@ Todas as flags são **reversíveis** via variáveis de ambiente. Produção **n�
 | FGLC identity linking | `FGLC_IDENTITY_LINKING_ENABLED` | `false` | `false` | GlobalUser + LegacyIdentityLink bootstrap |
 | FGLC membership bootstrap | `FGLC_MEMBERSHIP_BOOTSTRAP_ENABLED` | `false` | `false` | TenantMembership bootstrap |
 | FGLC subscription bootstrap | `FGLC_SUBSCRIPTION_BOOTSTRAP_ENABLED` | `false` | `false` | Plano interno + subscription |
+| Commercial backfill | `COMMERCIAL_BACKFILL_ENABLED` | `true` (auto se ≠prod) | `false` (auto) | Phase 3.2 dry-run APIs |
+| Commercial backfill mode | `COMMERCIAL_BACKFILL_MODE` | `dry_run` | `dry_run` | Apply never enabled in 3.2 |
+| Commercial backfill allow apply | `COMMERCIAL_BACKFILL_ALLOW_APPLY` | `false` (hard) | `false` | Always blocked in Phase 3.2 |
+| Commercial backfill strict | `COMMERCIAL_BACKFILL_STRICT_VALIDATION` | `true` | `true` | Orphans → NO-GO |
+| Commercial backfill batch | `COMMERCIAL_BACKFILL_BATCH_SIZE` | `500` | `500` | Future apply estimate only |
 
 ### Comportamento combinado
 

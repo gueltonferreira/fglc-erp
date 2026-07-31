@@ -10,6 +10,7 @@ class RoleCode(StrEnum):
     FINANCEIRO = "financeiro"
     JURIDICO = "juridico"
     CAIXA = "caixa"
+    ADMINISTRADOR_EMPREENDIMENTO = "administrador_empreendimento"
 
 
 class PermissionCode(StrEnum):
@@ -126,6 +127,17 @@ class PermissionCode(StrEnum):
 
     DATA_IMPORT_VIEW = "data_import.view"
     DATA_IMPORT_EXECUTE = "data_import.execute"
+
+    DEVELOPMENT_OBLIGATIONS_VIEW = "development_obligations.view"
+    DEVELOPMENT_OBLIGATIONS_CREATE = "development_obligations.create"
+    DEVELOPMENT_OBLIGATIONS_UPDATE = "development_obligations.update"
+    DEVELOPMENT_OBLIGATIONS_DELETE = "development_obligations.delete"
+    DEVELOPMENT_OBLIGATIONS_PAYMENTS = "development_obligations.payments"
+    DEVELOPMENT_OBLIGATIONS_ATTACHMENTS = "development_obligations.attachments"
+
+    SETTLEMENTS_VIEW = "settlements.view"
+    SETTLEMENTS_PAYMENTS = "settlements.payments"
+    SETTLEMENTS_ATTACHMENTS = "settlements.attachments"
 
 
 PERMISSION_DEFINITIONS: list[dict[str, str]] = [
@@ -262,6 +274,51 @@ PERMISSION_DEFINITIONS: list[dict[str, str]] = [
     {"code": PermissionCode.RESERVATIONS_CANCEL, "name": "Cancelar reservas", "module": "reservations"},
     {"code": PermissionCode.DATA_IMPORT_VIEW, "name": "Ver importacao de dados", "module": "data_import"},
     {"code": PermissionCode.DATA_IMPORT_EXECUTE, "name": "Executar importacao de dados", "module": "data_import"},
+    {
+        "code": PermissionCode.DEVELOPMENT_OBLIGATIONS_VIEW,
+        "name": "Ver obrigacoes financeiras do empreendimento",
+        "module": "development_obligations",
+    },
+    {
+        "code": PermissionCode.DEVELOPMENT_OBLIGATIONS_CREATE,
+        "name": "Criar obrigacoes financeiras do empreendimento",
+        "module": "development_obligations",
+    },
+    {
+        "code": PermissionCode.DEVELOPMENT_OBLIGATIONS_UPDATE,
+        "name": "Editar obrigacoes financeiras do empreendimento",
+        "module": "development_obligations",
+    },
+    {
+        "code": PermissionCode.DEVELOPMENT_OBLIGATIONS_DELETE,
+        "name": "Eliminar obrigacoes financeiras do empreendimento",
+        "module": "development_obligations",
+    },
+    {
+        "code": PermissionCode.DEVELOPMENT_OBLIGATIONS_PAYMENTS,
+        "name": "Registar pagamentos de obrigacoes do empreendimento",
+        "module": "development_obligations",
+    },
+    {
+        "code": PermissionCode.DEVELOPMENT_OBLIGATIONS_ATTACHMENTS,
+        "name": "Gerir anexos de pagamentos de obrigacoes",
+        "module": "development_obligations",
+    },
+    {
+        "code": PermissionCode.SETTLEMENTS_VIEW,
+        "name": "Ver liquidacoes de empreendimento",
+        "module": "settlements",
+    },
+    {
+        "code": PermissionCode.SETTLEMENTS_PAYMENTS,
+        "name": "Registar pagamentos de liquidacao",
+        "module": "settlements",
+    },
+    {
+        "code": PermissionCode.SETTLEMENTS_ATTACHMENTS,
+        "name": "Gerir anexos de pagamentos de liquidacao",
+        "module": "settlements",
+    },
 ]
 
 ROLE_DEFINITIONS: list[dict[str, str]] = [
@@ -304,6 +361,11 @@ ROLE_DEFINITIONS: list[dict[str, str]] = [
         "code": RoleCode.CAIXA,
         "name": "Caixa",
         "description": "Registo de pagamentos e emissao de recibos",
+    },
+    {
+        "code": RoleCode.ADMINISTRADOR_EMPREENDIMENTO,
+        "name": "Administrador de Empreendimento",
+        "description": "Gestao de obrigacoes financeiras do empreendimento",
     },
 ]
 
@@ -521,6 +583,19 @@ ROLE_PERMISSIONS: dict[RoleCode, list[PermissionCode]] = {
         PermissionCode.WORKFLOW_SALES_TRANSITION_DELIVERY,
         PermissionCode.APPROVALS_VIEW,
         PermissionCode.APPROVALS_REQUEST,
+    ],
+    RoleCode.ADMINISTRADOR_EMPREENDIMENTO: [
+        PermissionCode.DASHBOARD_VIEW,
+        PermissionCode.DEVELOPMENTS_VIEW,
+        PermissionCode.DEVELOPMENT_OBLIGATIONS_VIEW,
+        PermissionCode.DEVELOPMENT_OBLIGATIONS_CREATE,
+        PermissionCode.DEVELOPMENT_OBLIGATIONS_UPDATE,
+        PermissionCode.DEVELOPMENT_OBLIGATIONS_DELETE,
+        PermissionCode.DEVELOPMENT_OBLIGATIONS_PAYMENTS,
+        PermissionCode.DEVELOPMENT_OBLIGATIONS_ATTACHMENTS,
+        PermissionCode.SETTLEMENTS_VIEW,
+        PermissionCode.SETTLEMENTS_PAYMENTS,
+        PermissionCode.SETTLEMENTS_ATTACHMENTS,
     ],
 }
 

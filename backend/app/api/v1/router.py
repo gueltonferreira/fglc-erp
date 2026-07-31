@@ -30,6 +30,7 @@ from app.modules.tenant_management.api.migration_prep_router import router as mi
 from app.modules.domain_tenancy.api.router import router as domain_tenancy_router
 from app.modules.commercial_tenancy.api.router import router as commercial_tenancy_router
 from app.modules.fglc_activation.api.router import router as fglc_activation_router
+from app.modules.commercial_backfill.api.router import router as commercial_backfill_router
 from app.platform.api.router import router as platform_router
 
 api_router = APIRouter()
@@ -69,3 +70,4 @@ api_router.include_router(migration_prep_router)
 api_router.include_router(domain_tenancy_router)
 api_router.include_router(commercial_tenancy_router)
 api_router.include_router(fglc_activation_router)
+api_router.include_router(commercial_backfill_router)

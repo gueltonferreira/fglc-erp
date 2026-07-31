@@ -79,6 +79,7 @@ export interface UserProfileInput {
 
 export const ROLE_LABELS: Record<string, string> = {
   administrador: 'Administrador',
+  administrador_empreendimento: 'Administrador de Empreendimento',
   diretor: 'Diretor',
   gerente: 'Gerente',
   comercial: 'Comercial',
@@ -168,4 +169,13 @@ export const PERMISSIONS = {
   FINANCE_TASKS_VIEW: 'finance_tasks.view',
   FINANCE_TASKS_CREATE: 'finance_tasks.create',
   FINANCE_TASKS_CONFIRM: 'finance_tasks.confirm',
+  DEVELOPMENT_OBLIGATIONS_VIEW: 'development_obligations.view',
+  DEVELOPMENT_OBLIGATIONS_CREATE: 'development_obligations.create',
+  DEVELOPMENT_OBLIGATIONS_UPDATE: 'development_obligations.update',
+  DEVELOPMENT_OBLIGATIONS_DELETE: 'development_obligations.delete',
+  DEVELOPMENT_OBLIGATIONS_PAYMENTS: 'development_obligations.payments',
+  DEVELOPMENT_OBLIGATIONS_ATTACHMENTS: 'development_obligations.attachments',
+  SETTLEMENTS_VIEW: 'settlements.view',
+  SETTLEMENTS_PAYMENTS: 'settlements.payments',
+  SETTLEMENTS_ATTACHMENTS: 'settlements.attachments',
 } as const

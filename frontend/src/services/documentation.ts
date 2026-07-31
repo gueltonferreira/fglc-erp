@@ -42,6 +42,14 @@ export const documentationService = {
       .get<SaleDocumentationItem[]>(`/documentation/workflow/${workflowId}`)
       .then((r) => toDocumentationListItems(r.data)),
 
+  listLibrary: (params?: { skip?: number; limit?: number; search?: string; document_type?: string }) =>
+    api
+      .get<{ items: SaleDocumentationItem[]; total: number }>('/documentation/library', { params })
+      .then((r) => ({
+        items: toDocumentationListItems(r.data.items),
+        total: r.data.total,
+      })),
+
   register: (workflowId: string, input: RegisterDocumentationInput) => {
     const form = new FormData()
     form.append('document_type', input.document_type)

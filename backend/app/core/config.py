@@ -177,6 +177,58 @@ class Settings(BaseSettings):
         ),
     )
 
+    # ── Commercial backfill dry-run (Phase 3.2) — NEVER persists tenant_id ─────
+    commercial_backfill_enabled: bool | None = Field(
+        default=None,
+        validation_alias=AliasChoices(
+            'COMMERCIAL_BACKFILL_ENABLED',
+            'commercial_backfill_enabled',
+        ),
+    )
+    commercial_backfill_mode: str = Field(
+        default='dry_run',
+        validation_alias=AliasChoices(
+            'COMMERCIAL_BACKFILL_MODE',
+            'commercial_backfill_mode',
+        ),
+    )
+    commercial_backfill_allow_apply: bool = Field(
+        default=False,
+        validation_alias=AliasChoices(
+            'COMMERCIAL_BACKFILL_ALLOW_APPLY',
+            'commercial_backfill_allow_apply',
+        ),
+    )
+    commercial_backfill_strict_validation: bool = Field(
+        default=True,
+        validation_alias=AliasChoices(
+            'COMMERCIAL_BACKFILL_STRICT_VALIDATION',
+            'commercial_backfill_strict_validation',
+        ),
+    )
+    commercial_backfill_batch_size: int = Field(
+        default=500,
+        validation_alias=AliasChoices(
+            'COMMERCIAL_BACKFILL_BATCH_SIZE',
+            'commercial_backfill_batch_size',
+        ),
+    )
+    # Phase 3.5 operational GO/NO-GO gates (default false — must be explicitly certified)
+    commercial_backfill_backup_certified: bool = Field(
+        default=False,
+        validation_alias=AliasChoices(
+            'COMMERCIAL_BACKFILL_BACKUP_CERTIFIED',
+            'commercial_backfill_backup_certified',
+        ),
+    )
+    commercial_backfill_staging_window_approved: bool = Field(
+        default=False,
+        validation_alias=AliasChoices(
+            'COMMERCIAL_BACKFILL_STAGING_WINDOW_APPROVED',
+            'commercial_backfill_staging_window_approved',
+        ),
+    )
+
     @field_validator('tenant_enforcement', mode='before')
     @classmethod
     def _parse_enforcement_mode(cls, value: object) -> str:
@@ -212,6 +264,10 @@ class Settings(BaseSettings):
         'fglc_identity_linking_enabled',
         'fglc_membership_bootstrap_enabled',
         'fglc_subscription_bootstrap_enabled',
+        'commercial_backfill_allow_apply',
+        'commercial_backfill_strict_validation',
+        'commercial_backfill_backup_certified',
+        'commercial_backfill_staging_window_approved',
         mode='before',
     )
     @classmethod
@@ -222,7 +278,7 @@ class Settings(BaseSettings):
             return False
         return str(value).strip().lower() not in {'0', 'false', 'no', 'off'}
 
-    @field_validator('tenant_foundations_enabled', 'fglc_tenant_activation_enabled', mode='before')
+    @field_validator('tenant_foundations_enabled', 'fglc_tenant_activation_enabled', 'commercial_backfill_enabled', mode='before')
     @classmethod
     def _parse_optional_bool(cls, value: object) -> bool | None:
         if value is None or value == '':
@@ -231,7 +287,7 @@ class Settings(BaseSettings):
             return value
         return str(value).strip().lower() not in {'0', 'false', 'no', 'off'}
 
-    @field_validator('fglc_tenant_activation_mode', mode='before')
+    @field_validator('fglc_tenant_activation_mode', 'commercial_backfill_mode', mode='before')
     @classmethod
     def _parse_activation_mode(cls, value: object) -> str:
         text = str(value or 'dry_run').strip().lower()
@@ -252,6 +308,12 @@ class Settings(BaseSettings):
             object.__setattr__(
                 self,
                 'fglc_tenant_activation_enabled',
+                not is_prod,
+            )
+        if self.commercial_backfill_enabled is None:
+            object.__setattr__(
+                self,
+                'commercial_backfill_enabled',
                 not is_prod,
             )
 

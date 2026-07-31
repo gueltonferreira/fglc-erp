@@ -157,3 +157,45 @@ def fglc_activation_apply_allowed() -> bool:
         fglc_tenant_activation_enabled()
         and fglc_tenant_activation_mode() == 'apply'
     )
+
+
+# ── Commercial backfill dry-run (Phase 3.2) ─────────────────────────────────
+
+def commercial_backfill_enabled() -> bool:
+    """Master gate for commercial backfill dry-run APIs. Never implies apply."""
+    return foundations_enabled() and _flag('commercial_backfill_enabled')
+
+
+def commercial_backfill_mode() -> str:
+    mode = str(getattr(settings, 'commercial_backfill_mode', 'dry_run') or 'dry_run').strip().lower()
+    return 'apply' if mode == 'apply' else 'dry_run'
+
+
+def commercial_backfill_allow_apply() -> bool:
+    """Production Apply unlock — default False; set COMMERCIAL_BACKFILL_ALLOW_APPLY=true in window."""
+    return bool(getattr(settings, 'commercial_backfill_allow_apply', False))
+
+
+def controlled_apply_live_enabled() -> bool:
+    """Same unlock as allow_apply — single official runtime gate (no alternate path)."""
+    return commercial_backfill_allow_apply()
+
+
+def commercial_backfill_backup_certified() -> bool:
+    return bool(getattr(settings, 'commercial_backfill_backup_certified', False))
+
+
+def commercial_backfill_staging_window_approved() -> bool:
+    return bool(getattr(settings, 'commercial_backfill_staging_window_approved', False))
+
+
+def commercial_backfill_strict_validation() -> bool:
+    return bool(getattr(settings, 'commercial_backfill_strict_validation', True))
+
+
+def commercial_backfill_batch_size() -> int:
+    try:
+        n = int(getattr(settings, 'commercial_backfill_batch_size', 500) or 500)
+    except (TypeError, ValueError):
+        n = 500
+    return max(1, min(n, 5000))

@@ -19,6 +19,12 @@ import { findPendingDownPayment, findPendingPayment } from '@/lib/workflow-guard
 import { isFullCashPath, resolvePaymentPath } from '@/lib/workflow-path'
 import type { Payment } from '@/types/sales'
 
+const FINANCE_TASK_STATUS_LABELS: Record<string, string> = {
+  pending: 'Pendente',
+  completed: 'Concluída',
+  cancelled: 'Cancelada',
+}
+
 export function FinanceTasksQueuePage() {
   const navigate = useNavigate()
   const [q, setQ] = useState('')
@@ -97,7 +103,7 @@ export function FinanceTasksQueuePage() {
         </Button>
       </div>
       {isLoading ? (
-        <PageState loading skeleton="table" />
+        <PageState loading skeleton="detail" />
       ) : isError ? (
         <PageState error errorTitle="Não foi possível carregar a fila" />
       ) : (
@@ -185,7 +191,9 @@ export function FinanceTaskDetailPage() {
         </div>
         <div>
           <p className="text-xs text-muted-foreground">Estado</p>
-          <Badge variant={task.status === 'pending' ? 'warning' : 'success'}>{task.status}</Badge>
+          <Badge variant={task.status === 'pending' ? 'warning' : 'success'}>
+            {FINANCE_TASK_STATUS_LABELS[task.status] ?? task.status}
+          </Badge>
         </div>
         <div>
           <p className="text-xs text-muted-foreground">Negócio</p>

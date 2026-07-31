@@ -155,7 +155,73 @@ Scripts de gate (padrão dos `*_gate.py` existentes):
 - **Sem** backfill comercial; **sem** alteração de passwords; login legado intacto.
 - Critérios para 3.2: dry-run limpo + apply staging + login FGLC validado.
 
+### 7.4 Fase 3.2 — commercial backfill dry-run
+
+**Estado:** implementada 2026-07-30 — ver `implementation/08-commercial-backfill-*.md`.
+
+- Inventário A–H + regras de derivação + ordem futura + checksums.
+- Default `COMMERCIAL_BACKFILL_MODE=dry_run`; `COMMERCIAL_BACKFILL_ALLOW_APPLY` hard-blocked.
+- **Sem** preenchimento de `tenant_id`; **sem** apply; **sem** migration de schema em produção.
+- Decisão dry-run local: **NO-GO** (órfãos em leads/workflows/CRM/audit) — ver `08-commercial-backfill-go-no-go.md`.
+- Critérios para 3.3: órfãos remediados + dry-run limpo em staging + schema nullable preparado.
+
+### 7.5 Fase 3.2A — classificação de órfãos
+
+**Estado:** implementada 2026-07-31 — ver `implementation/08a-orphan-*.md`.
+
+- 975 órfãos classificados (A–L); 919 AUTO_RESOLVABLE; 56 SAFE_EXCLUSION; 0 blockers.
+- Regras alternativas documentadas; mapping/repair preparados (0 rows nesta base).
+- **Sem** resolução aplicada; **sem** tenant_id escrito; apply continua bloqueado.
+- Decisão: **GO** para Fase 3.3 (Apply Preparation).
+
+### 7.6 Fase 3.3 — apply preparation (readiness only)
+
+**Estado:** implementada 2026-07-31 — ver `implementation/09-commercial-backfill-*.md`.
+
+- 10 componentes de apply preparados; batch/checkpoint/rollback/resume/auditoria in-memory.
+- **Sem** UPDATE/INSERT/DELETE; **sem** `tenant_id` preenchido; `POST /execute-apply` → 403.
+- Critérios para 3.4: dual confirmation + fluxo controlado + rehearsal de batches.
+
+### 7.7 Fase 3.4 — controlled apply (implementation)
+
+**Estado:** implementada 2026-07-31 — ver `implementation/10-controlled-apply-*.md`.
+
+- Fluxo completo: prepare / confirm / start / pause / resume / rollback / status / verify (CLI + API).
+- Dual confirmation obrigatória; execução por batches com checkpoints, validação pré/pós, métricas e auditoria.
+- **Start = rehearsal** (sem UPDATE); `controlled_apply_live_enabled()` e `allow_apply` hard-blocked.
+- **Sem** Apply live; **sem** `tenant_id` preenchido; produção intacta; `TENANT_ENFORCEMENT=off`.
+- Critérios para 3.5: staging window + schema nullable + backup certificado + GO operacional.
+
+### 7.8 Fase 3.5 — GO/NO-GO preflight
+
+**Estado:** implementada 2026-07-31 — ver `implementation/11-go-nogo-*.md`.
+
+- Preflight completo (engines, integridade, orphans, schema, backup, janela, rollback/resume/batches/tempo/impacto).
+- Relatório GO/NO-GO com blockers, riscos, dependências e estratégias.
+- Decisão local actual: **NO-GO** (schema `tenant_id` ausente + backup/janela não certificados).
+- **Sem** escrita; **sem** Apply; **sem** `tenant_id`; enforcement OFF.
+- Próximo: eliminação de blockers (3.6) / execução real após certs.
+
+### 7.9 Fase 3.6 — eliminação de bloqueadores GO/NO-GO
+
+**Estado:** implementada 2026-07-31 — ver `implementation/12-blocker-elimination.md`.
+
+- Schema: alembic 043 (`tenant_id` nullable, sem fill).
+- Backup/janela: gates operacionais de execução (não blockers técnicos).
+- Decisão GO/NO-GO: **GO** (0 blockers); Apply live continua bloqueado.
+- **Sem** fill de `tenant_id`; enforcement OFF.
+
+### 7.10 Fase 3.7 — dress rehearsal
+
+**Estado:** concluída 2026-07-31 — ver `implementation/13-dress-rehearsal.md`.
+
+- Simulação completa em `fglc_erp_dress_rehearsal` (clone).
+- Apply + rollback + resume + validações: **SUCESSO**.
+- Produção / `fglc_erp` oficial: **não alterada**.
+
 ---
+
+
 
 ## 8. Testes obrigatórios pré-cutover
 

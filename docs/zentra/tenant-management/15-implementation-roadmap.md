@@ -22,9 +22,16 @@ Encerramento oficial: `implementation/PHASE-2-CLOSURE.md`.
 | **2.5** | Tenant Domain Integration | ✅ |
 | **2.6** | Commercial Integration Readiness | ✅ |
 
-**Próxima fase (não iniciada até critérios):** FASE 3 — FGLC Migration and Activation  
-**3.1 (em curso / implementada):** activação controlada do tenant FGLC — ver `implementation/07-fglc-tenant-activation-implementation.md`  
-**3.2 (não iniciada):** Commercial Backfill Dry Run
+**Próxima fase:** FASE 3 — FGLC Migration and Activation  
+**3.1:** ✅ activação controlada do tenant FGLC — `implementation/07-fglc-tenant-activation-implementation.md`  
+**3.2:** ✅ Commercial Backfill Dry Run — `implementation/08-commercial-backfill-dry-run-implementation.md`  
+**3.2A:** ✅ Orphan Resolution / classificação — `implementation/08a-orphan-resolution-implementation.md`  
+**3.3:** ✅ Commercial Backfill Apply Preparation — `implementation/09-commercial-backfill-apply-preparation.md`  
+**3.4:** ✅ Controlled Apply (fluxo + rehearsal; live bloqueado) — `implementation/10-controlled-apply-implementation.md`  
+**3.5:** ✅ GO/NO-GO preflight (zero writes) — `implementation/11-go-nogo-preflight.md`  
+**3.6:** ✅ Eliminação bloqueadores GO/NO-GO — `implementation/12-blocker-elimination.md`  
+**3.7:** ✅ Dress rehearsal (clone) — `implementation/13-dress-rehearsal.md`  
+**Seguinte (não iniciada):** Execução real do backfill em produção (após certs)
 
 ---
 
@@ -167,14 +174,20 @@ Encerramento oficial: `implementation/PHASE-2-CLOSURE.md`.
 - **Rollback:** hide routes
 
 ### 13. FGLC migration (execução) — **FASE 3**
-- **3.1 Tenant activation (platform rows):** implementada — dry_run default; sem backfill comercial
-- **3.2 Commercial backfill dry-run:** **não iniciada**
-- **Dep:** Fase 2 completa (2.1–2.6); 3.1 validada em staging antes de 3.2
-- **Ficheiros 3.1:** `modules/fglc_activation/*`
-- **Risco:** **crítico** a partir de 3.2
-- **DoD 3.1:** tenant FGLC formal; branding preservado; identity readiness; login legado OK
-- **Rollback 3.1:** journal bootstrap + flags off
-- **Nota:** Sem iniciar 3.2 automaticamente.
+- **3.1 Tenant activation (platform rows):** ✅ — dry_run default; sem backfill comercial
+- **3.2 Commercial backfill dry-run:** ✅ — inventário + projecção + checksums; **sem persistência**; apply bloqueado; decisão **NO-GO** até remediação de órfãos
+- **3.2A Orphan resolution:** ✅ — 975 classificados; 919 AUTO + 56 EXCLUDE; 0 blockers; decisão **GO** para preparação
+- **3.3 Apply preparation:** ✅ — 10 engines READINESS ONLY; checkpoints/rollback/resume/batches preparados; **sem escrita**
+- **3.4 Controlled apply:** ✅ — fluxo prepare/confirm/start/pause/resume/rollback/status/verify; rehearsal sem UPDATE; live bloqueado
+- **3.5 GO/NO-GO preflight:** ✅ — validação final; relatório GO/NO-GO; **zero writes**; live ainda bloqueado
+- **3.6 Blocker elimination:** ✅ — schema 043 nullable; operational gates; GO técnico; 0 blockers
+- **Execução real do backfill:** **não iniciada** (requer backup+janela certificados + unlock live)
+- **Dep:** Fase 2 completa (2.1–2.6); 3.1 selada (`0c43a9f`) antes de 3.2
+- **Ficheiros 3.2–3.5:** `modules/commercial_backfill/*`; docs `implementation/08-*` / `08a-*` / `09-*` / `10-*` / `11-*`
+- **Risco:** **crítico** na execução live (pós-GO)
+- **DoD 3.5:** preflight completo; blockers/riscos explícitos; apply **não** executado; `tenant_id` vazio; enforcement OFF
+- **Rollback 3.5:** N/A (nada escrito)
+- **Nota:** Sem iniciar execução automaticamente. `POST /execute-apply` → 403. `GET /go-nogo/allow-apply` → allowed=false.
 
 ### 14. Security hardening
 - **Dep:** 13

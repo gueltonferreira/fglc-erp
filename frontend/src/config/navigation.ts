@@ -17,6 +17,7 @@ import {
   Shield,
   UserCog,
   Users,
+  Wallet,
 } from 'lucide-react'
 import { PERMISSIONS } from '@/types/auth'
 
@@ -83,6 +84,13 @@ export const navigation: NavGroup[] = [
         icon: FileText,
         permission: PERMISSIONS.SERVICES_VIEW,
         keywords: ['duat', 'pos-venda', 'certidao', 'desanexacao'],
+      },
+      {
+        title: 'Biblioteca Documental',
+        url: '/documents/library',
+        icon: ScrollText,
+        permission: PERMISSIONS.DOCUMENTS_VIEW,
+        keywords: ['biblioteca', 'documentos', 'arquivo', 'ficheiros'],
       },
       {
         title: 'Recibos',
@@ -164,6 +172,13 @@ export const navigation: NavGroup[] = [
         icon: Upload,
         permission: PERMISSIONS.DATA_IMPORT_VIEW,
         keywords: ['import', 'excel', 'lotes', 'dados'],
+      },
+      {
+        title: 'Liquidações',
+        url: '/admin/settlements',
+        icon: Wallet,
+        permission: PERMISSIONS.SETTLEMENTS_VIEW,
+        keywords: ['liquidacao', 'settlement', 'empreendimento', 'vila cumbula', 'proprietario'],
       },
       {
         title: 'Auditoria',

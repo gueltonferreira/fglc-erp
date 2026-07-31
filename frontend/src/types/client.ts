@@ -19,7 +19,7 @@ export interface Client {
 }
 
 export interface ClientInput {
-  client_number: string
+  client_number?: string
   full_name: string
   document_type?: string
   document_number?: string
